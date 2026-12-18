@@ -146,6 +146,9 @@ namespace LightEscape.Editor
             return lamp;
         }
 
+        public const string LinerPath = "Assets/_Game/모델/여객선/여객선.prefab";
+        public static readonly Vector3 LinerAt = new(433,0,46);
+
         // 큰 화물선 실루엣. at = 선체 가운데 수면 위치. 길이 약 72, 선교 꼭대기 약 +21.
         static void BigShip(System.Func<string,Vector3,Vector3,Transform> part, Vector3 at)
         {
@@ -229,7 +232,10 @@ namespace LightEscape.Editor
             }
             // 건물 대신, 바다 뒤쪽에 정박한 큰 화물선. 선수는 왼쪽(섬 쪽), 선교는 오른쪽 선미.
             Group("Big Ship");
-            BigShip(Part,new Vector3(418,0,46));
+            // 여객선 모델이 있으면 그것을, 없으면 상자로 만든 화물선을 세운다.
+            var liner = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(LinerPath);
+            if (liner) ((GameObject)UnityEditor.PrefabUtility.InstantiatePrefab(liner,group)).transform.localPosition = LinerAt;
+            else BigShip(Part,new Vector3(418,0,46));
             // 배경 조명(감지 없음): 선교 창 불빛, 갑판 작업등, 크레인 끝, 돛대 표시등이 은은하게 배를 밝힌다.
             foreach (var (at,hex,range,power) in new[] {
                 (new Vector3(446,10,39.5f),"FFC874",9f,5f), (new Vector3(446,16,40),"FFD9A0",7f,3f),

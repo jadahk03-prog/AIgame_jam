@@ -5,14 +5,14 @@ using UnityEngine.InputSystem;
 namespace LightEscape.Gimmicks
 {
     /// <summary>
-    /// 매달려 오르는 사슬·밧줄·배관(rigid는 흔들리지 않는다). 점프해서 닿으면 잡고, 점프(↑)를 누르고 있으면 오르고, 앉기(↓)는 내려가고, 좌우는 뛰어내린다.
-    /// 가려는 쪽이 벽이면 뛰지 않으므로, 방향키와 점프를 같이 누르고 있으면 꼭대기에서 저절로 넘어간다.
+    /// 매달려 오르는 사슬·밧줄·배관(rigid는 흔들리지 않는다). 바로 앞에서 ↑를 누르거나 지붕 끝에서 이쪽으로 달려가면 저절로 뛰어 잡는다. ↑를 누르고 있으면 오르고, 앉기(↓)는 내려가고, 좌우는 뛰어내린다.
+    /// 가려는 쪽이 벽이면 뛰지 않으므로, 방향키와 ↑를 같이 누르고 있으면 꼭대기에서 저절로 넘어간다.
     /// 이 오브젝트의 위치가 매단 지점이다. PlayerController는 매달린 동안만 잠시 끈다.
     /// </summary>
     public sealed class ClimbChain : MonoBehaviour
     {
         [SerializeField] float length = 8, climbSpeed = 2.2f, slideSpeed = 3.2f;
-        [SerializeField] float leapSpeed = 4.8f, leapUp = 6.5f, gravity = -25, grip = 1.5f;
+        [SerializeField] float leapSpeed = 4.8f, leapUp = 6.5f, gravity = -25, grip = 1.5f, hopReach = 2.9f;
         [SerializeField] bool rigid;
         public void Configure(float value, bool fixedPipe = false)
         {
@@ -21,12 +21,13 @@ namespace LightEscape.Gimmicks
         }
         public bool Holding => state == Mode.Hold;
 
-        enum Mode { Idle, Hold, Leap }
+        enum Mode { Idle, Hop, Hold, Leap }
         Mode state;
         PlayerController player;
         CharacterController motor;
         InputAction move, jump, crouch;
-        float distance, angle, spin, cooldown, vertical, direction;
+        float distance, angle, spin, cooldown, vertical, direction, blend, hopSeconds;
+        Vector3 from;
         bool ready;
 
         void Start()
@@ -66,7 +67,12 @@ namespace LightEscape.Gimmicks
             cooldown -= dt;
             if (state != Mode.Idle && player.State == PlayerState.Dead) { Release(); return; }
             float x = move.ReadValue<Vector2>().x;
-            if (state == Mode.Idle) TryGrab(x);
+            if (state == Mode.Idle)
+            {
+                TryGrab(x);
+                if (state == Mode.Idle) TryHop(x);
+            }
+            else if (state == Mode.Hop) Hop(x,dt);
             else if (state == Mode.Hold) Hold(x,dt);
             else Leap(dt);
         }
@@ -82,6 +88,38 @@ namespace LightEscape.Gimmicks
             distance = Mathf.Min(d,length - .1f);
             spin += x * 28;
             ready = false;
+        }
+
+        // 게임에 점프가 없으므로 땅에서도 잡을 수 있어야 한다: 바로 앞에서 ↑, 또는 낭떠러지 끝에서 이쪽으로 걸어가기.
+        void TryHop(float x)
+        {
+            if (cooldown > 0 || !player.enabled || !motor.isGrounded || player.State != PlayerState.Normal) return;
+            var feet = player.transform.position;
+            float d = transform.position.y - feet.y - grip, gap = transform.position.x - feet.x, far = Mathf.Abs(gap);
+            if (d < .5f || d > length + 1.2f) return;
+            bool near = far < .7f && jump.IsPressed();
+            bool edge = far < hopReach && far > .4f && Mathf.Abs(x) > .3f && Mathf.Sign(x) == Mathf.Sign(gap) &&
+                !Physics.Raycast(feet + new Vector3(Mathf.Sign(gap) * .3f,.3f,0),Vector3.down,1.2f,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            if (!near && !edge) return;
+            state = Mode.Hop;
+            player.enabled = false;
+            from = feet;
+            distance = Mathf.Clamp(d - .35f,.5f,length - .1f);
+            hopSeconds = Mathf.Max(.25f,far / leapSpeed);
+            blend = 0;
+            ready = false;
+        }
+
+        void Hop(float x, float dt)
+        {
+            blend = Mathf.MoveTowards(blend,1,dt / hopSeconds);
+            var goal = Point(distance) + Vector3.down * grip;
+            var at = Vector3.Lerp(from,goal,blend) + Vector3.up * (Mathf.Sin(blend * Mathf.PI) * .35f);
+            motor.Move(at - player.transform.position);
+            if (blend < 1) return;
+            state = Mode.Hold;
+            spin += x * 28;
         }
 
         void Hold(float x, float dt)
