@@ -83,10 +83,9 @@ namespace LightEscape.Editor
             slope.transform.rotation = Quaternion.Euler(0,0,-angle);
             AttachVisual(slope,VisualId.SnowFloor);
             SavePrefab(slope,new Vector3(352,-2,0)-slope.transform.up*.5f);
-            Box("Beach",new(383,-4.5f,0),new(34,1,40),VisualId.SnowFloor);
+            // 해변은 x 380에서 끝나고 바다 구간의 부두로 이어진다 (단계 6).
+            Box("Beach",new(373,-4.5f,0),new(14,1,40),VisualId.SnowFloor);
             Decoration("Shoreline",VisualId.Coast,new(370,-4,0));
-            var end = Solid("Beach End",new(1,8,4));
-            SavePrefab(end,new(375,-4,0));
 
             Physics.SyncTransforms();
             foreach (var handler in Object.FindObjectsByType<DogHandler>(FindObjectsSortMode.None))

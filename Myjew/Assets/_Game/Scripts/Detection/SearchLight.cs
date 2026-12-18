@@ -13,6 +13,9 @@ namespace LightEscape.Detection
         [SerializeField, Min(.1f)] float period = 10;
         [SerializeField, Min(0)] float endPause = 1.9f;
         [SerializeField, Min(0)] float glowDiameter = 13;
+        // 빛줄기 메시가 끝나는 바닥 높이 (바다에서는 수면).
+        [SerializeField] float floorHeight;
+        public void SetFloor(float height) => floorHeight = height;
         [SerializeField] LineRenderer incidentBeam;
         Material glowMaterial;
         MeshRenderer glow;
@@ -25,9 +28,10 @@ namespace LightEscape.Detection
         public float SweepSpeed { get; set; } = 1;
         public bool Blinded => Time.time < blindedUntil;
 
-        public void ConfigureTower(LineRenderer beam, float arc = 22.5f, float cycle = 9)
+        public void ConfigureTower(LineRenderer beam, float arc = 22.5f, float cycle = 9, float glow = 13)
         {
             incidentBeam = beam;
+            glowDiameter = glow;
             travelX = 0;
             halfSweepAngle = arc;
             period = cycle;
@@ -85,7 +89,7 @@ namespace LightEscape.Detection
             if (!incidentBeam.enabled) return;
             var p = transform.position;
             var direction = transform.forward;
-            float distance = direction.y < 0 ? Mathf.Min(spot.range,-p.y/direction.y) : spot.range;
+            float distance = direction.y < 0 ? Mathf.Min(spot.range,(floorHeight-p.y)/direction.y) : spot.range;
             if (Physics.Raycast(p,direction,out var hit,distance,occluders,QueryTriggerInteraction.Ignore))
                 distance = hit.distance;
             incidentBeam.SetPosition(0,p);

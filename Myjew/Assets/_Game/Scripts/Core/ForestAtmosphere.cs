@@ -9,6 +9,7 @@ namespace LightEscape.Core
         float previous;
         Light sun;
         Quaternion initialAngle;
+        [SerializeField] float seaStart = 368, seaEnd = 392, seaDensity = .026f;
 
         void OnEnable()
         {
@@ -23,7 +24,10 @@ namespace LightEscape.Core
             if (!player) return;
             float x = player.transform.position.x;
             float weight = Mathf.InverseLerp(166,174,x);
-            RenderSettings.fogDensity = Mathf.SmoothStep(previous,.045f,weight);
+            float density = Mathf.SmoothStep(previous,.045f,weight);
+            // 바다로 나가면 안개를 조금 걷어 뒤쪽 등대와 멀어지는 섬이 보이게 한다.
+            float sea = Mathf.SmoothStep(0,1,Mathf.InverseLerp(seaStart,seaEnd,x));
+            RenderSettings.fogDensity = Mathf.Lerp(density,seaDensity,sea);
             if (sun) sun.transform.rotation = Quaternion.Lerp(initialAngle,Quaternion.Euler(20,180,0),weight);
         }
 

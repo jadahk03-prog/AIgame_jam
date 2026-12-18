@@ -4,7 +4,7 @@ namespace LightEscape.UI
 {
     public static class IconFactory
     {
-        public enum Symbol { Frost, Ring, Alert, Meat, Cover, Arrow, Cutters, Spacebar }
+        public enum Symbol { Frost, Ring, Alert, Meat, Cover, Arrow, Cutters, Spacebar, Drop, Cold }
 
         public static Sprite Create(Symbol symbol)
         {
@@ -41,6 +41,22 @@ namespace LightEscape.UI
                     case Symbol.Frost:
                         float edge = Mathf.Max(a,b) + .13f*Mathf.PerlinNoise(x*.085f,y*.085f);
                         opacity = Mathf.InverseLerp(.78f,1.05f,edge);
+                        break;
+                    case Symbol.Cold:
+                        // 덜덜 떠는 얼굴: 동그란 얼굴, 꼭 감은 눈(가로선), 이를 딱딱 부딪치는 지그재그 입
+                        float zig = Mathf.PingPong((p.x + 1) * 7, 1) * 2 - 1;
+                        if (p.magnitude < .74f && !(
+                                (Mathf.Abs(Mathf.Abs(p.x) - .27f) < .13f && Mathf.Abs(p.y - .2f) < .045f) ||
+                                (a < .4f && Mathf.Abs(p.y + .3f - .075f * zig) < .05f)))
+                            opacity = 1;
+                        // 얼굴 양옆의 떨림 표시
+                        if (Mathf.Abs(p.y) < .42f && Mathf.Abs(a - .875f - .04f * Mathf.Sin(p.y * 16)) < .03f) opacity = 1;
+                        break;
+                    case Symbol.Drop:
+                        // 아래쪽 원 + 위로 뾰족한 물방울
+                        var bulb = p - Vector2.up * -.3f;
+                        if (bulb.magnitude < .56f ||
+                            (p.y > -.3f && p.y < .9f && a < .56f * (.9f - p.y) / 1.2f)) opacity = 1;
                         break;
                     case Symbol.Ring:
                         if (Mathf.Abs(p.magnitude-.88f)<.095f) opacity=1;

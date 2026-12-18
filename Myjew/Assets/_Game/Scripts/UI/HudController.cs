@@ -26,6 +26,10 @@ namespace LightEscape.UI
         Image toolIcon, spaceKey;
         float hintUntil;
         bool jumpHint;
+        LightEscape.Gimmicks.BreathMeter breath;
+        Image[] drops = System.Array.Empty<Image>(), dropTracks = System.Array.Empty<Image>();
+        Sprite dropIcon;
+        Image coldFace, coldTrack, coldTimer;
 
         void OnEnable() => GameEvents.OnHint += ShowHint;
         void OnDisable() => GameEvents.OnHint -= ShowHint;
@@ -82,6 +86,40 @@ namespace LightEscape.UI
             frost.rectTransform.offsetMin = frost.rectTransform.offsetMax = Vector2.zero;
             meat = ImageAt("Meat",IconFactory.Create(IconFactory.Symbol.Meat),46,normal);
             cover = ImageAt("Sheltered",IconFactory.Create(IconFactory.Symbol.Cover),42,safe);
+            // 눈 속 은신 남은 시간: 떠는 얼굴 + 줄어드는 원형 게이지 (숫자 없음)
+            var ringSprite = IconFactory.Create(IconFactory.Symbol.Ring);
+            coldTrack = ImageAt("Cold Track",ringSprite,78,new Color(0,0,0,.4f));
+            coldTimer = ImageAt("Cold Timer",ringSprite,78,safe);
+            coldTimer.type = Image.Type.Filled;
+            coldTimer.fillMethod = Image.FillMethod.Radial360;
+            coldTimer.fillOrigin = (int)Image.Origin360.Top;
+            coldTimer.fillClockwise = false;
+            coldFace = ImageAt("Cold Face",IconFactory.Create(IconFactory.Symbol.Cold),50,new Color(.82f,.93f,1));
+            coldTrack.enabled = coldTimer.enabled = coldFace.enabled = false;
+            // 좌상단 숨 게이지: 물방울 칸, 잠수 중에만 보인다.
+            breath = player.GetComponent<LightEscape.Gimmicks.BreathMeter>();
+            if (breath)
+            {
+                dropIcon = IconFactory.Create(IconFactory.Symbol.Drop);
+                drops = new Image[breath.Cells];
+                dropTracks = new Image[breath.Cells];
+                for (int i = 0; i < breath.Cells; i++)
+                {
+                    var back = ImageAt("Breath Track",dropIcon,58,new Color(0,0,0,.45f));
+                    var fill = ImageAt("Breath",dropIcon,58,safe);
+                    fill.type = Image.Type.Filled;
+                    fill.fillMethod = Image.FillMethod.Vertical;
+                    fill.fillOrigin = (int)Image.OriginVertical.Bottom;
+                    foreach (var image in new[] {back, fill})
+                    {
+                        image.rectTransform.anchorMin = image.rectTransform.anchorMax = Vector2.up;
+                        image.rectTransform.anchoredPosition = new Vector2(84 + i * 66, -100);
+                        image.enabled = false;
+                    }
+                    dropTracks[i] = back;
+                    drops[i] = fill;
+                }
+            }
             alertIcon = IconFactory.Create(IconFactory.Symbol.Alert);
             suspicionIcon = IconFactory.Create(IconFactory.Symbol.Ring);
             foreach (var dog in FindObjectsByType<PatrolDog>(FindObjectsSortMode.None))
@@ -126,6 +164,17 @@ namespace LightEscape.UI
             frost.color = new Color(.8f,.93f,1,buried ? .15f+.85f*player.Frost : 0);
             var above = player.transform.position + Vector3.up *
                 (player.State == PlayerState.Normal ? 2.4f : 1.55f);
+            if (player.Boat) above.y = player.Boat.transform.position.y + 2.4f;
+            bool diving = breath && player.State == PlayerState.Underwater;
+            for (int i = 0; i < drops.Length; i++)
+            {
+                float level = Mathf.Clamp01(breath.Value - i);
+                drops[i].enabled = dropTracks[i].enabled = diving;
+                drops[i].fillAmount = level;
+                // 마지막 한 칸이 남으면 깜빡인다.
+                float blink = breath.Value <= 1 ? .35f + .65f * Mathf.Abs(Mathf.Sin(Time.time * 9)) : 1;
+                drops[i].color = new Color(safe.r,safe.g,safe.b,blink);
+            }
             bool showDrop = player.CanDropMeat && Time.time >= hintUntil;
             Mark(meat, player.Meat && !buried, above + (showDrop ? Vector3.left*.48f : Vector3.zero));
             Mark(dropMeat,showDrop,above + Vector3.right*.48f + Vector3.up*(.07f*Mathf.Sin(Time.time*6)));
@@ -137,7 +186,20 @@ namespace LightEscape.UI
             Mark(toolIcon,carrying,above + (ready ? Vector3.left : Vector3.zero));
             Mark(spaceKey,ready || showJump,above + Vector3.right*(showJump ? -.55f : .55f)
                 + Vector3.up*(.075f*Mathf.Sin(Time.time*8)));
-            Mark(cover,buried || player.State == PlayerState.Hide,above + (!buried && player.Meat ? Vector3.left*.75f : Vector3.zero));
+            Mark(cover,player.State == PlayerState.Hide,above + (player.Meat ? Vector3.left*.75f : Vector3.zero));
+            // 눈 속: 떠는 얼굴과 남은 은신 시간 링. 얼마 남지 않으면 경고색으로 깜빡이고 더 심하게 떤다.
+            float left = buried ? 1 - player.Frost : 0;
+            bool low = left < .3f;
+            var timerAt = above + Vector3.up * .25f;
+            var shake = Vector3.right * (Mathf.Sin(Time.time * (low ? 55 : 32)) * (low ? .05f : .025f));
+            Mark(coldTrack,buried,timerAt);
+            Mark(coldTimer,buried,timerAt);
+            Mark(coldFace,buried,timerAt + shake);
+            if (coldTimer)
+            {
+                coldTimer.fillAmount = left;
+                coldTimer.color = low ? Color.Lerp(warning,safe,.5f + .5f * Mathf.Sin(Time.time * 12)) : safe;
+            }
             foreach (var (dog,alert,suspicion,outline) in indicators)
             {
                 bool visible = dog && dog.Suspicion > 0;
@@ -151,13 +213,15 @@ namespace LightEscape.UI
 
         void Mark(Image image, bool visible, Vector3 point)
         {
+            // Play 중 스크립트가 다시 컴파일되면 새로 추가된 아이콘은 이전 HUD에 없을 수 있다.
+            if (!image) return;
             image.enabled = visible && view;
             if (image.enabled) image.rectTransform.position = view.WorldToScreenPoint(point);
         }
 
         void OnDestroy()
         {
-            foreach (var icon in new[] {eye, ring, frost?.sprite, meat?.sprite, cover?.sprite, alertIcon, suspicionIcon, hint?.sprite, toolIcon?.sprite, spaceKey?.sprite})
+            foreach (var icon in new[] {eye, ring, frost?.sprite, meat?.sprite, cover?.sprite, alertIcon, suspicionIcon, hint?.sprite, toolIcon?.sprite, spaceKey?.sprite, dropIcon, coldTimer?.sprite, coldFace?.sprite})
             {
                 if (!icon) continue;
                 Destroy(icon.texture);
