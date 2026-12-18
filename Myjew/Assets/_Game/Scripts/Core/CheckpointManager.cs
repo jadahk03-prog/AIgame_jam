@@ -32,7 +32,10 @@ namespace LightEscape.Core
 
         public void Activate(Vector3 point)
         {
-            if (!restarting) spawn = point;
+            if (restarting) return;
+            if ((point - spawn).sqrMagnitude > .01f)
+                LightEscape.Audio.GameAudio.Play(LightEscape.Audio.Cue.Checkpoint, point);
+            spawn = point;
         }
 
         void OnCaught(PlayerController target)

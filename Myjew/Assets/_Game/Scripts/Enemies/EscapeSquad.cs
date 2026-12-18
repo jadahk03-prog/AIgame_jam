@@ -22,6 +22,7 @@ namespace LightEscape.Enemies
         [SerializeField] float sirenBrightness = 26, sirenPeriod = .9f;
 
         public static bool Alarmed { get; private set; }
+        public Transform[] Guards => guards;
         PlayerController player;
         Phase phase;
         float timer, front;

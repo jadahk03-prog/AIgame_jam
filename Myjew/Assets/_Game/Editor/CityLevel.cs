@@ -16,7 +16,7 @@ namespace LightEscape.Editor
     internal static partial class LevelBuilder
     {
         const float G = -4;                 // 도시 지면 높이 (본토 부두와 같다)
-        const float PoliceDepth = 15;        // 경찰이 오가는 뒤쪽 도로 레인(멀리)
+        const float OfficerDepth = 14;       // 경찰이 걸어 다니는 뒤쪽 레인(순찰차보다 뒤)
         static RailFrame Street => new(new Vector3(490,G,0),Vector3.right);
 
         static void BuildCity()
@@ -118,32 +118,29 @@ namespace LightEscape.Editor
             return detector;
         }
 
-        static void Officer(string name, RailFrame frame, float s, float width, float min, float max,
-            bool reports, Material ripple)
+        // 도시 경찰도 감옥 교도관과 같은 방식: 뒤쪽에서 좌우로 왕복하며 손전등을 앞쪽으로 비춘다.
+        // 판정 광원은 화면 안쪽 멀리(z 26, 높이 8)에서 낮게 들어오므로 엄폐물 앞에 숙이면 가려진다.
+        static void Officer(string name, RailFrame frame, float s, float distance)
         {
             var root = new GameObject(name);
             AttachVisual(root,VisualId.Police);
             var light = new GameObject("Police Flashlight").AddComponent<Light>();
             light.transform.SetParent(root.transform,false);
-            light.transform.localPosition = new Vector3(0,1.3f,.4f);
             light.type = LightType.Spot;
-            light.range = 34;
-            light.spotAngle = 14;
-            light.innerSpotAngle = 11;
+            light.range = 40;
+            light.spotAngle = 8;
+            light.innerSpotAngle = 6;
             light.color = MaterialFactory.Tint("FFE7A6");
-            light.intensity = 900;
+            light.intensity = 1650;
             light.shadows = LightShadows.Soft;
             light.shadowBias = .03f;
             light.shadowNormalBias = .1f;
             var detector = light.gameObject.AddComponent<SearchLight>();
-            detector.ConfigureFlashlight(Beam(light,1.4f));
+            detector.ConfigureFlashlight();
             detector.SetFloor(G);
-            var police = root.AddComponent<PoliceSearcher>();
-            police.Configure(frame,PoliceDepth,width,min,max,reports,detector,ripple);
-            // 순찰차 옆길(s 7~)부터는 뒤쪽이 트여 있어 멀리서 다닌다. 그 앞 거리에서는 집 앞으로만 온다.
-            police.SetOpenRoad(7,30);
-            root.transform.rotation = Quaternion.LookRotation(-frame.Depth);
-            SavePrefab(root,frame.Point(s,PoliceDepth));
+            root.AddComponent<GuardPatrol>().Configure(detector,distance,2.1f);
+            root.transform.forward = Vector3.left;
+            SavePrefab(root,frame.Point(s,OfficerDepth));
         }
 
         static void Citizen(string name, Vector3 at, Vector3 a, Vector3 b, Vector3 look, bool phone, Material ripple)
@@ -173,7 +170,8 @@ namespace LightEscape.Editor
             var s = Street;
             Cleared("Cleared Road 495",s,5,12);
             CityCover("Dumpster 505",s,14.6f,3.2f,1.3f,VisualId.Dumpster);
-            CityCover("Doorway 510",s,19.6f,1.6f,2.6f,VisualId.Doorway);
+            // 현관(Doorway) 대신 화물 상자 더미: 옆이 트인 틈 없이 빛을 막는다.
+            CityCover("Crate Stack 510",s,19.6f,2.4f,1.5f,VisualId.CargoCrate);
             Can("City Can 512",s,22.2f);
             CityCover("Parked Car 515",s,25.2f,4,1.4f,VisualId.Car);
             Cleared("Cleared Corner",s,27,29.95f);
@@ -208,7 +206,8 @@ namespace LightEscape.Editor
             blue.transform.localPosition = new Vector3(.38f,1.75f,-.1f);
             car.AddComponent<SirenLights>().Configure(red,blue,null,null);
             SavePrefab(car,new(505,G,8.6f));
-            Officer("Street Officer",s,24,3,-30,29.5f,true,ripple);
+            // 쓰레기통~주차된 차 사이(s 14~28)를 왕복한다.
+            Officer("Street Officer",s,28,14);
         }
 
         static void RegisterSceneInBuild()
@@ -233,10 +232,9 @@ namespace LightEscape.Editor
             // 헤드라이트: 쓰레기통 앞에 숙이면 가려진다.
             var head = new Vector3(505,G + .8f,6.4f);
             Shadow(head,s.Point(14.6f,.19f),.783f,true,"crouched at dumpster");
-            // 거리 경찰 손전등(먼 뒤쪽 레인, 손 높이): 차 앞에 숙이면 가려진다.
-            Shadow(s.Point(25.2f,PoliceDepth) + Vector3.up * 1.3f,s.Point(25.2f,.19f),.783f,true,"crouched at police-side car");
-            // 순찰차 뒤에 선 경찰: 손전등이 순찰차를 뚫지 못한다.
-            Shadow(s.Point(15,PoliceDepth) + Vector3.up * 1.3f,s.Point(15,.19f),1.566f,true,"police behind patrol car");
+            // 경찰 손전등(교도관과 같은 판정 광원: z 26, 높이 8): 쓰레기통·상자 더미·차 앞에 숙이면 가려진다.
+            foreach (float cover in new[] {14.6f,19.6f,25.2f})
+                Shadow(s.Point(cover,26) + Vector3.up * 8,s.Point(cover,.19f),.783f,true,"crouched at city cover " + cover);
             // 지면
             foreach (var point in new[] {new Vector3(495,0,0),new Vector3(508,0,0),new Vector3(522,0,0)})
                 if (!Physics.Raycast(new Vector3(point.x,G + 3,point.z),Vector3.down,out var hit,9,~mask,

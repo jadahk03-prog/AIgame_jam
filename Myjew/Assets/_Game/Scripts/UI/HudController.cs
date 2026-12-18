@@ -31,7 +31,15 @@ namespace LightEscape.UI
         Image lungFill, lungTrack;
         readonly System.Collections.Generic.List<(CitizenWalker citizen, Image alert, Image fill, Image outline)> citizenMarks = new();
         readonly System.Collections.Generic.List<(PoliceSearcher police, Image alert)> policeMarks = new();
+        // 사람 감시자(교도관·탈옥 경비대·개 조련사·경찰): 의심하거나 플레이어를 비추는 동안 머리 위 빨간 느낌표
+        readonly System.Collections.Generic.List<(System.Func<bool> active, Transform body, Image alert)> watcherMarks = new();
+        static readonly Color alarmRed = new(.93f,.2f,.18f,1);
         Image siren;
+        // 게임 시작 안내: A·D 키캡(좌우 이동) → 조금 걸으면 S 키캡(숙이기). 한 번 배우면 다시 안 뜬다.
+        Image keyA, keyD, keyS, arrowLeft, arrowRight, arrowDown;
+        int introStep;
+        float introStartX, introTimer;
+        bool introStarted;
         float sirenLevel;
         // 처음 보트에 매달렸을 때 / 처음 눈 더미에 들어갔을 때, 숙이기를 할 때까지 ↓를 보여준다.
         bool boatTaught, snowTaught;
@@ -81,6 +89,15 @@ namespace LightEscape.UI
             view = Camera.main;
             hint = ImageAt("Direction",IconFactory.Create(IconFactory.Symbol.Arrow),60,normal);
             hint.enabled = false;
+            keyA = ImageAt("Key A",IconFactory.Create(IconFactory.Symbol.KeyA),52,safe);
+            keyD = ImageAt("Key D",IconFactory.Create(IconFactory.Symbol.KeyD),52,safe);
+            keyS = ImageAt("Key S",IconFactory.Create(IconFactory.Symbol.KeyS),52,safe);
+            arrowLeft = ImageAt("Arrow Left",hint.sprite,40,normal);
+            arrowRight = ImageAt("Arrow Right",hint.sprite,40,normal);
+            arrowDown = ImageAt("Arrow Down",hint.sprite,40,normal);
+            arrowLeft.rectTransform.localRotation = Quaternion.Euler(0,0,180);
+            arrowDown.rectTransform.localRotation = Quaternion.Euler(0,0,-90);
+            foreach (var image in new[] {keyA,keyD,keyS,arrowLeft,arrowRight,arrowDown}) image.enabled = false;
             // 고기 던지기(F): 고기가 위로 휘어 뒤쪽으로 날아가는 그림
             dropMeat = ImageAt("Drop Meat",IconFactory.Create(IconFactory.Symbol.MeatToss),64,normal);
             // 던지는 키(F) 키캡 그림
@@ -151,7 +168,30 @@ namespace LightEscape.UI
                 citizenMarks.Add((citizen,alert,fill,outline));
             }
             foreach (var police in FindObjectsByType<PoliceSearcher>(FindObjectsSortMode.None))
-                policeMarks.Add((police,ImageAt("Police Alert",alertIcon,60,warning)));
+                policeMarks.Add((police,ImageAt("Police Alert",alertIcon,60,alarmRed)));
+            foreach (var guard in FindObjectsByType<LightEscape.Enemies.GuardPatrol>(FindObjectsSortMode.None))
+            {
+                var g = guard;
+                watcherMarks.Add((() => g && g.Suspicious,g.transform,ImageAt("Guard Alert",alertIcon,60,alarmRed)));
+            }
+            foreach (var handler in FindObjectsByType<LightEscape.Enemies.DogHandler>(FindObjectsSortMode.None))
+            {
+                var h = handler;
+                watcherMarks.Add((() => h && h.Suspicious,h.transform,ImageAt("Handler Alert",alertIcon,60,alarmRed)));
+            }
+            foreach (var watcher in FindObjectsByType<LightEscape.Enemies.RoofWatcher>(FindObjectsSortMode.None))
+            {
+                var w = watcher;
+                watcherMarks.Add((() => w && w.Suspicious,w.transform,ImageAt("Roof Watcher Alert",alertIcon,60,alarmRed)));
+            }
+            var squad = FindFirstObjectByType<LightEscape.Enemies.EscapeSquad>();
+            if (squad && squad.Guards != null)
+                foreach (var member in squad.Guards)
+                {
+                    var m = member;
+                    if (m) watcherMarks.Add((() => m && m.gameObject.activeInHierarchy && LightEscape.Enemies.EscapeSquad.Alarmed,
+                        m,ImageAt("Squad Alert",alertIcon,60,alarmRed)));
+                }
             // 수색 중 화면 가장자리 비네트 (서리와 같은 가장자리 모양)
             siren = ImageAt("Siren",frost.sprite,0,Color.clear);
             siren.rectTransform.anchorMin = Vector2.zero;
@@ -206,6 +246,7 @@ namespace LightEscape.UI
                 float pulse = player.State == PlayerState.Underwater ? 1 + .06f * Mathf.Sin(Time.time * 7) : 1;
                 lungFill.rectTransform.localScale = lungTrack.rectTransform.localScale = Vector3.one * pulse;
             }
+            Intro(above,side);
             // 첫 보트 / 첫 눈 더미: 숙일 때까지 ↓ 안내
             if (player.State == PlayerState.Underwater) boatTaught = true;
             if (buried) snowTaught = true;
@@ -286,7 +327,13 @@ namespace LightEscape.UI
             {
                 bool alarmed = police && police.Alarmed;
                 searching |= alarmed;
-                Mark(alert,alarmed,police ? police.transform.position + Vector3.up * 2.5f : Vector3.zero);
+                Mark(alert,police && police.Suspicious,police ? police.transform.position + Vector3.up * 2.5f : Vector3.zero);
+            }
+            foreach (var (active,body,alert) in watcherMarks)
+            {
+                bool on = body && active();
+                Mark(alert,on,on ? body.position + Vector3.up * 2.5f : Vector3.zero);
+                if (alert) alert.color = Color.Lerp(alarmRed,Color.white,.25f * Mathf.Max(0,Mathf.Sin(Time.time * 10)));
             }
             // 탈옥 경보: 감옥 사이렌 동안에는 붉은빛만 깜빡인다.
             bool prisonAlarm = LightEscape.Enemies.EscapeSquad.Alarmed;
@@ -302,6 +349,34 @@ namespace LightEscape.UI
             }
         }
 
+        void Intro(Vector3 above, Vector3 side)
+        {
+            if (!introStarted) { introStarted = true; introStartX = player.transform.position.x; }
+            bool alive = player.State != PlayerState.Dead;
+            if (introStep == 0)
+            {
+                introTimer += Time.deltaTime;
+                // 좌우로 조금 걸어 보면 다음 안내(숙이기)로 넘어간다.
+                if (introTimer > 1.2f && Mathf.Abs(player.transform.position.x - introStartX) > 2.5f) { introStep = 1; introTimer = 0; }
+            }
+            else if (introStep == 1)
+            {
+                introTimer += Time.deltaTime;
+                bool crouched = player.State == PlayerState.Crouch || player.State == PlayerState.Hide;
+                if ((crouched && introTimer > .6f) || introTimer > 8) introStep = 2;
+            }
+            float bob = .06f * Mathf.Sin(Time.time * 5);
+            var chest = player.transform.position + Vector3.up * 1.1f;
+            bool moveKeys = introStep == 0 && alive;
+            Mark(keyA,moveKeys,chest - side * 1.35f + Vector3.up * bob);
+            Mark(arrowLeft,moveKeys,chest - side * .8f);
+            Mark(keyD,moveKeys,chest + side * 1.35f + Vector3.up * bob);
+            Mark(arrowRight,moveKeys,chest + side * .8f);
+            bool crouchKey = introStep == 1 && alive;
+            Mark(keyS,crouchKey,above + Vector3.up * bob);
+            Mark(arrowDown,crouchKey,above + side * .55f + Vector3.down * Mathf.Abs(bob));
+        }
+
         void Mark(Image image, bool visible, Vector3 point)
         {
             // Play 중 스크립트가 다시 컴파일되면 새로 추가된 아이콘은 이전 HUD에 없을 수 있다.
@@ -312,7 +387,7 @@ namespace LightEscape.UI
 
         void OnDestroy()
         {
-            foreach (var icon in new[] {eye, ring, frost?.sprite, meat?.sprite, cover?.sprite, alertIcon, suspicionIcon, hint?.sprite, toolIcon?.sprite, spaceKey?.sprite, dropMeat?.sprite, dropKey?.sprite, cutFill?.sprite, lungFill?.sprite, coldTimer?.sprite, coldFace?.sprite})
+            foreach (var icon in new[] {eye, ring, frost?.sprite, meat?.sprite, cover?.sprite, alertIcon, suspicionIcon, hint?.sprite, toolIcon?.sprite, spaceKey?.sprite, dropMeat?.sprite, dropKey?.sprite, keyA?.sprite, keyD?.sprite, keyS?.sprite, cutFill?.sprite, lungFill?.sprite, coldTimer?.sprite, coldFace?.sprite})
             {
                 if (!icon) continue;
                 Destroy(icon.texture);

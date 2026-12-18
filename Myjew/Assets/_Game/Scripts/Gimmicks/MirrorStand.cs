@@ -54,6 +54,7 @@ namespace LightEscape.Gimmicks
             {
                 Released = true;
                 tower.Blind(blindSeconds);
+                LightEscape.Audio.GameAudio.Play(LightEscape.Audio.Cue.MirrorFlash,point);
                 flashLeft = flashSeconds;
                 flash.transform.position = tower.transform.position + Vector3.back;
                 reflected.SetPosition(0,point);

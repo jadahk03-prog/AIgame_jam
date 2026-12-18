@@ -4,7 +4,7 @@ namespace LightEscape.UI
 {
     public static class IconFactory
     {
-        public enum Symbol { Frost, Ring, Alert, Meat, Cover, Arrow, Cutters, Spacebar, Drop, Cold, Lungs, MeatToss, KeyF }
+        public enum Symbol { Frost, Ring, Alert, Meat, Cover, Arrow, Cutters, Spacebar, Drop, Cold, Lungs, MeatToss, KeyF, KeyA, KeyD, KeyS }
 
         public static Sprite Create(Symbol symbol)
         {
@@ -72,6 +72,12 @@ namespace LightEscape.UI
                             (p.x > -.32f && p.x < .36f && p.y > .33f && p.y < .52f) ||
                             (p.x > -.32f && p.x < .22f && p.y > -.08f && p.y < .1f)) opacity = 1;
                         break;
+                    case Symbol.KeyA:
+                    case Symbol.KeyD:
+                    case Symbol.KeyS:
+                        // 키캡 테두리 + 도형으로 그린 A / D / S 모양(글자 컴포넌트가 아닌 그림)
+                        if (Mathf.Abs(Mathf.Max(a,b)-.86f) < .065f || Glyph(symbol,p)) opacity = 1;
+                        break;
                     case Symbol.MeatToss:
                         // 오른쪽 아래 고기 덩어리 + 위로 휘어 왼쪽(뒤쪽)으로 떨어지는 화살표
                         var arc = p - new Vector2(-.05f,-.3f);
@@ -105,6 +111,41 @@ namespace LightEscape.UI
             texture.SetPixels32(pixels);
             texture.Apply(false,true);
             return Sprite.Create(texture,new Rect(0,0,size,size),Vector2.one*.5f,100,0,SpriteMeshType.FullRect);
+        }
+
+        static float Segment(Vector2 p, Vector2 a, Vector2 b)
+        {
+            var ab = b - a;
+            float t = Mathf.Clamp01(Vector2.Dot(p - a,ab) / ab.sqrMagnitude);
+            return (p - a - ab * t).magnitude;
+        }
+
+        // 키캡 안쪽의 A, D, S 모양을 선분과 호로 그린다.
+        static bool Glyph(Symbol symbol, Vector2 p)
+        {
+            const float w = .095f;
+            switch (symbol)
+            {
+                case Symbol.KeyA:
+                    return Segment(p,new(-.38f,-.5f),new(0,.5f)) < w || Segment(p,new(.38f,-.5f),new(0,.5f)) < w ||
+                        (Mathf.Abs(p.y + .12f) < .075f && Mathf.Abs(p.x) < .2f);
+                case Symbol.KeyD:
+                {
+                    if (p.x > -.36f && p.x < -.17f && Mathf.Abs(p.y) < .52f) return true;
+                    var q = p - new Vector2(-.22f,0);
+                    float r = q.magnitude;
+                    return q.x > 0 && r > .33f && r < .52f;
+                }
+                case Symbol.KeyS:
+                {
+                    var top = p - new Vector2(0,.25f);
+                    var low = p - new Vector2(0,-.25f);
+                    bool upper = Mathf.Abs(top.magnitude - .26f) < .085f && !(top.x > 0 && top.y < 0) && !(top.x > .1f && top.y > 0 && top.y < .12f);
+                    bool lower = Mathf.Abs(low.magnitude - .26f) < .085f && !(low.x < 0 && low.y > 0) && !(low.x < -.1f && low.y < 0 && low.y > -.12f);
+                    return upper || lower;
+                }
+            }
+            return false;
         }
 
         public static Sprite Create(bool ring)

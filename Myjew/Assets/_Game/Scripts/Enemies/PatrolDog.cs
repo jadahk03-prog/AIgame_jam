@@ -23,6 +23,8 @@ namespace LightEscape.Enemies
         [SerializeField] float loseTrailSeconds = 2;
         // 고기를 보면 쫓을 때보다 훨씬 빨리 달려간다(개 떼 구간이 늘어지지 않게).
         [SerializeField] float lureSpeed = 7.5f, returnSpeed = 6;
+        // 개가 갈 수 있는 오른쪽 끝(숲 끝, 해안 비탈 시작 전). 비탈·해변으로는 내려가지 않는다(높이를 따라가지 않으므로 뜬다).
+        [SerializeField] float maxX = 287.5f;
         Vector3 home, target;
         int direction = 1, segment, cursor;
         float timer, lastHeard = -10;
@@ -116,11 +118,39 @@ namespace LightEscape.Enemies
             Suspicion = .55f;
         }
 
+        // 앞길을 나무 같은 엄폐물(Occluder)이 막고 있으면 그 모서리를 돌아가는 중간 지점을 돌려준다.
+        // 레인(z 0)을 따라 걷는 동안은 나무(z 0.4~2)에 닿지 않아 그대로 직진한다.
+        public static Vector3 Detour(Vector3 from, Vector3 goal, float radius = .35f)
+        {
+            int mask = 1 << GameLayers.Occluder;
+            bool Blocked(Vector3 a, Vector3 b, out RaycastHit hit)
+            {
+                var lift = Vector3.up * .4f;
+                var dir = b - a;
+                dir.y = 0;
+                float length = dir.magnitude;
+                hit = default;
+                return length > .05f && Physics.SphereCast(a + lift,radius,dir / length,out hit,length,mask,
+                    QueryTriggerInteraction.Ignore);
+            }
+            if (!Blocked(from,goal,out var block)) return goal;
+            var box = block.collider.bounds;
+            float margin = radius + .3f;
+            float sideX = (from.x + goal.x) * .5f >= box.center.x ? box.max.x + margin : box.min.x - margin;
+            float GoalSideZ(float z) => z < box.min.z ? box.min.z - margin : z > box.max.z ? box.max.z + margin : z;
+            var far = new Vector3(sideX,from.y,GoalSideZ(goal.z));
+            if (!Blocked(from,far,out _)) return far;
+            return new Vector3(sideX,from.y,GoalSideZ(from.z));
+        }
+
         bool Move(Vector3 goal, float speed)
         {
-            var delta = goal - transform.position;
+            goal.x = Mathf.Min(goal.x,maxX);
+            var step = Detour(transform.position,goal);
+            var delta = step - transform.position;
             if (delta.sqrMagnitude > .0001f) transform.forward = delta.normalized;
-            transform.position = Vector3.MoveTowards(transform.position,goal,speed * Time.deltaTime);
+            transform.position = Vector3.MoveTowards(transform.position,step,speed * Time.deltaTime);
+            // 도착 판정은 우회 지점이 아니라 원래 목표 기준
             return (transform.position - goal).sqrMagnitude < .0025f;
         }
 
@@ -144,7 +174,8 @@ namespace LightEscape.Enemies
                     meat = item;
                     State = Mode.Lured;
                     Suspicion = 0;
-                    target = GroundTarget(item.transform.position.x);
+                    // 고기가 떨어진 곳(화면 안쪽 깊은 곳 포함)으로 곧장 달려간다.
+                    target = new Vector3(item.transform.position.x,transform.position.y,item.transform.position.z);
                     break;
                 }
             // 지키는 개: 가까이 보이면 바로 달려든다.

@@ -10,6 +10,9 @@ namespace LightEscape.Enemies
         [SerializeField] bool patrolLight;
         public void EnablePatrolLight() => patrolLight = true;
         public PatrolDog Partner => dog;
+        // 머리 위 빨간 느낌표: 개가 의심·추적 중이거나 손전등에 플레이어가 비치는 동안
+        public bool Suspicious => (dog && (dog.State == PatrolDog.Mode.Alert || dog.State == PatrolDog.Mode.Investigate ||
+            dog.State == PatrolDog.Mode.Search)) || (lamp && lamp.isActiveAndEnabled && lamp.SeesPlayer);
         public void Link(PatrolDog partner) => dog = partner;
         SearchLight lamp;
         Vector3 home;
@@ -40,6 +43,7 @@ namespace LightEscape.Enemies
             var goal = searching ? dog.transform.position + new Vector3(-1,0,2.5f)
                 : dog.State == PatrolDog.Mode.Idle ? dog.transform.position + Vector3.right : home;
             goal.z = Mathf.Min(home.z,goal.z);
+            goal = PatrolDog.Detour(transform.position,goal,.3f);
             transform.position = Vector3.MoveTowards(transform.position,goal,speed * Time.deltaTime);
             if (Mathf.Abs(goal.x - transform.position.x) > .01f)
                 transform.forward = Vector3.right * Mathf.Sign(goal.x - transform.position.x);
@@ -56,6 +60,7 @@ namespace LightEscape.Enemies
             if (searching || dog.State == PatrolDog.Mode.Idle)
                 goal.x = dog.transform.position.x + 1;
             if (searching) goal.z = 12;
+            goal = PatrolDog.Detour(transform.position,goal,.3f);
             transform.position = Vector3.MoveTowards(transform.position,goal,speed*Time.deltaTime);
             float scan = Mathf.Sin(Time.time * .55f + home.x) * 5.5f;
             float x = searching || dog.State == PatrolDog.Mode.Alert ? dog.Target.x : transform.position.x + scan;

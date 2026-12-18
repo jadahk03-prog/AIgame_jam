@@ -128,7 +128,18 @@ namespace LightEscape.Detection
             transform.localRotation = RotationAt(rest, phase);
         }
 
+        // 이 빛이 방금(0.25초 안) 플레이어를 비췄는지. 머리 위 느낌표 표시용(판정에는 쓰지 않는다).
+        float lastSeen = -10;
+        public bool SeesPlayer => Time.time - lastSeen < .25f;
+
         public float GetExposure(PlayerSamplePoints points)
+        {
+            float value = Exposure(points);
+            if (value > 0) lastSeen = Time.time;
+            return value;
+        }
+
+        float Exposure(PlayerSamplePoints points)
         {
             if (points.SnowProtected) return 0;
             if (!spot.isActiveAndEnabled || spot.type != LightType.Spot || spot.intensity <= 0) return 0;

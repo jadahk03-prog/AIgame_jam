@@ -52,13 +52,28 @@ namespace LightEscape.Detection
             standingOn = surface;
             distance += moved;
             if (landed)
+            {
                 NoiseSystem.Emit(p, landing * Mathf.Sqrt((peak - p.y) / 1.2f) * (low ? .5f : 1));
-            if (stepped) NoiseSystem.Emit(p, surface.Radius(low));
+                LightEscape.Audio.GameAudio.Play(LightEscape.Audio.Cue.Land, p);
+            }
+            if (stepped)
+            {
+                NoiseSystem.Emit(p, surface.Radius(low));
+                LightEscape.Audio.GameAudio.Play(surface.Kind switch
+                {
+                    SurfaceKind.Twig => LightEscape.Audio.Cue.Twig,
+                    SurfaceKind.FrozenPuddle => LightEscape.Audio.Cue.IceCrack,
+                    _ => LightEscape.Audio.Cue.MetalCan
+                }, p);
+            }
             if (landed || stepped) distance = 0;
             else if (distance >= stride)
             {
                 distance %= stride;
                 NoiseSystem.Emit(p, low ? quiet : walk);
+                // 발자국이 안 남는 바닥(바위·제설된 길)은 딱딱한 발소리
+                bool hard = Physics.CheckSphere(p + Vector3.up * .06f, .1f, 1 << LightEscape.Core.GameLayers.NoFootprint, QueryTriggerInteraction.Collide);
+                LightEscape.Audio.GameAudio.Play(hard ? LightEscape.Audio.Cue.StepHard : LightEscape.Audio.Cue.StepSnow, p);
             }
         }
     }

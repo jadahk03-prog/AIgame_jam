@@ -73,6 +73,7 @@ namespace LightEscape.Editor
             }
 
             BuildHelicopters();
+            BuildRoofWatchers();
 
             // 바깥 계단: 옥상 B 끝에서 거리로 내려간다(경사 판정 + 계단 모양).
             float run = StairEndX - RoofBEnd, drop = RoofTop - G;
@@ -187,6 +188,63 @@ namespace LightEscape.Editor
             SavePrefab(root,new(start,RoofTop + 9,26));
         }
 
+        // 배경 경찰: 공장 건물 뒤(z 22) 높은 철제 통로 위. 가끔 손전등으로 옥상 레인을 카메라 쪽으로 비춘다.
+        const float WatchDepth = 22, WatchDeck = RoofTop + 4;
+        static readonly (float x, float delay)[] RoofWatchers = { (531,7), (544,15), (568,10) };
+
+        static void BuildRoofWatchers()
+        {
+            // 철제 통로(배경, 판정 없음): 바닥판 + 난간 + 기둥
+            var walk = new GameObject("Police Catwalk");
+            walk.layer = GameLayers.Background;
+            const float from = RoofAStart, to = RoofBEnd;
+            float mid = (from + to) * .5f, length = to - from;
+            var parts = new System.Collections.Generic.List<Transform>
+            {
+                Shape(walk.transform,PrimitiveType.Cube,"Wall",new(0,-.15f,0),new(length,.3f,1.8f)),
+                Shape(walk.transform,PrimitiveType.Cube,"Raft",new(0,1.05f,-.85f),new(length,.08f,.08f)),
+                Shape(walk.transform,PrimitiveType.Cube,"Raft",new(0,.55f,-.85f),new(length,.06f,.06f)),
+            };
+            for (float x = from; x <= to + .01f; x += 6)
+            {
+                parts.Add(Shape(walk.transform,PrimitiveType.Cube,"Raft",new(x - mid,.5f,-.85f),new(.08f,1.1f,.08f)));
+                parts.Add(Shape(walk.transform,PrimitiveType.Cube,"Wall",new(x - mid,-(WatchDeck - G) * .5f,0),
+                    new(.4f,WatchDeck - G,.4f)));
+            }
+            foreach (var part in parts)
+            {
+                part.gameObject.layer = GameLayers.Background;
+                part.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            }
+            SavePrefab(walk,new(mid,WatchDeck,WatchDepth));
+
+            foreach (var (x,delay) in RoofWatchers)
+            {
+                var root = new GameObject("Roof Watcher " + Mathf.RoundToInt(x));
+                root.layer = GameLayers.Background;
+                AttachVisual(root,VisualId.Police);
+                var lamp = new GameObject("Roof Watcher Flashlight").AddComponent<Light>();
+                lamp.transform.SetParent(root.transform,false);
+                lamp.transform.localPosition = new Vector3(0,1.3f,.4f);
+                lamp.type = LightType.Spot;
+                lamp.range = 40;
+                lamp.spotAngle = 10;
+                lamp.innerSpotAngle = 8;
+                lamp.color = MaterialFactory.Tint("FFE7A6");
+                lamp.intensity = 1800;
+                lamp.shadows = LightShadows.Soft;
+                lamp.shadowBias = .03f;
+                lamp.shadowNormalBias = .1f;
+                lamp.enabled = false;
+                var detector = lamp.gameObject.AddComponent<SearchLight>();
+                detector.ConfigureFlashlight(Beam(lamp,2.4f));
+                detector.SetFloor(RoofTop);
+                root.AddComponent<RoofWatcher>().Configure(detector,RoofTop + .8f,delay);
+                root.transform.rotation = Quaternion.LookRotation(Vector3.back);
+                SavePrefab(root,new(x,WatchDeck,WatchDepth));
+            }
+        }
+
         static void ValidateRooftops(System.Action<Vector3,Vector3,float,bool,string> shadow)
         {
             // 헬기(뒤쪽 26, 옥상 위 9): 빨래 앞에 숙이면 가려지고, 서면 머리가 보인다.
@@ -196,6 +254,15 @@ namespace LightEscape.Editor
                 var lane = new Vector3(x,RoofTop,.19f);
                 shadow(heli,lane,.783f,true,"crouched at laundry");
                 shadow(heli,lane,1.566f,false,"standing at laundry");
+            }
+            // 배경 경찰 손전등(통로 위 z 22): 빨래 앞에 숙이면 가려지고, 서면 머리가 보인다. 옥상 뒤 모서리가 빛을 막지 않는다.
+            foreach (float x in LaundryA)
+            {
+                var watch = new Vector3(x,WatchDeck + 1.3f,WatchDepth - .4f);
+                var lane = new Vector3(x,RoofTop,.19f);
+                shadow(watch,lane,.783f,true,"crouched at laundry (roof watcher)");
+                shadow(watch,lane,1.566f,false,"standing at laundry (roof watcher)");
+                shadow(watch,new Vector3(x - 3.2f,RoofTop,.19f),.783f,false,"open roof (roof watcher)");
             }
             // 옥상 바닥과 계단 아래 거리
             foreach (var (x,y) in new[] {(RoofAStart + 2f,RoofTop),(RoofAEnd - .5f,RoofTop),(RoofBStart + 1,RoofTop),

@@ -83,6 +83,7 @@ namespace LightEscape.Gimmicks
             if (!IsCutting || Open) return;
             progress = Mathf.Min(1,progress + 1f / pressesNeeded);
             snip = 1;
+            LightEscape.Audio.GameAudio.Play(LightEscape.Audio.Cue.FenceSnip,transform.position);
         }
 
         public void StopCutting()
@@ -116,6 +117,7 @@ namespace LightEscape.Gimmicks
             spark.enabled = false;
             IsCutting = false;
             Open = true;
+            LightEscape.Audio.GameAudio.Play(LightEscape.Audio.Cue.FenceOpen,transform.position);
         }
     }
 }

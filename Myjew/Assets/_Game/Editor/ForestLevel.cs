@@ -38,7 +38,8 @@ namespace LightEscape.Editor
 
             // Keep the interaction volume on the walking line while scattering the twigs.
             var random = new System.Random(612);
-            foreach (float x in new[]{192.6f,218.3f,219.5f,225.1f,227.8f,228.65f})
+            // 나뭇가지는 한 번에 하나씩만(연달아 두 개 놓지 않는다).
+            foreach (float x in new[]{192.6f,206.5f,219,228})
             {
                 var branch = new GameObject("Forest Twig " + Mathf.RoundToInt(x*100));
                 float z = (float)random.NextDouble()*.54f-.27f;
@@ -48,8 +49,9 @@ namespace LightEscape.Editor
                 branch.transform.rotation = Quaternion.Euler(0,random.Next(-65,50),0);
                 SavePrefab(branch,new(x,0,z));
             }
-            PatrolPair("Scout Dog","Scout Handler",197,15,1.6f,3,1.1f,.6f);
-            PatrolPair("Thicket Dog","Thicket Handler",233,15,1);
+            // 배경 레인(z 15)에서 넓게 오간다(좌우 각 6, 5).
+            PatrolPair("Scout Dog","Scout Handler",197,15,6,3,1.1f,.6f);
+            PatrolPair("Thicket Dog","Thicket Handler",233,15,5);
 
             Decoration("Hunter Cabin",VisualId.HuntingCabin,new(258,0,4));
             var meat = new GameObject("Hanging Meat");

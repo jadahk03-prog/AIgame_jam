@@ -10,7 +10,8 @@ namespace LightEscape.Gimmicks
     {
         public enum Status { Ready, Carried, Flying, Dropped, Eaten }
         public Status State { get; private set; }
-        [SerializeField] float tossTime = .62f, tossHeight = 1.1f, reach = 3.6f;
+        // 던지면 화면 안쪽 멀리(숲 깊숙이) 높게 날아간다. 개들은 플레이어 길에서 멀어지는 쪽으로 달려간다.
+        [SerializeField] float flightTime = 1.2f, flightHeight = 3.4f, throwBack = 3, throwDepth = 16;
         static readonly List<PickupItem> all = new();
         public static IReadOnlyList<PickupItem> All => all;
         Vector3 home, from, to;
@@ -45,16 +46,18 @@ namespace LightEscape.Gimmicks
         public void Take()
         {
             State = Status.Carried;
+            LightEscape.Audio.GameAudio.Play(LightEscape.Audio.Cue.MeatPickup,transform.position);
             visual.gameObject.SetActive(false);
         }
 
         public void Throw(PlayerController player)
         {
             State = Status.Flying;
+            LightEscape.Audio.GameAudio.Play(LightEscape.Audio.Cue.MeatThrow,player.transform.position);
             from = player.transform.position + Vector3.up * .9f;
             var back = -player.transform.forward;
             back.y = 0;
-            to = player.transform.position + back.normalized * reach;
+            to = player.transform.position + back.normalized * throwBack + Vector3.forward * throwDepth;
             if (Physics.Raycast(to + Vector3.up * 1.5f,Vector3.down,out var ground,4,
                     Physics.DefaultRaycastLayers & ~(1 << GameLayers.Player),QueryTriggerInteraction.Ignore))
                 to.y = ground.point.y;
@@ -67,8 +70,8 @@ namespace LightEscape.Gimmicks
         {
             if (State != Status.Flying) return;
             elapsed += Time.deltaTime;
-            float t = Mathf.Clamp01(elapsed / tossTime);
-            transform.position = Vector3.Lerp(from,to,t) + Vector3.up * (4*t*(1-t)*tossHeight);
+            float t = Mathf.Clamp01(elapsed / flightTime);
+            transform.position = Vector3.Lerp(from,to,t) + Vector3.up * (4*t*(1-t)*flightHeight);
             if (t >= 1) State = Status.Dropped;
         }
 

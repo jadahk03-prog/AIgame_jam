@@ -15,11 +15,13 @@ namespace LightEscape.Enemies
         public enum Mode { Patrol, Respond, Search, Return }
         public Mode State { get; private set; }
         public bool Alarmed => State == Mode.Respond || State == Mode.Search;
+        // 머리 위 빨간 느낌표: 수색 중이거나 손전등에 플레이어가 비치는 동안
+        public bool Suspicious => Alarmed || (flashlight && flashlight.SeesPlayer);
 
         [SerializeField] RailFrame frame = new(Vector3.zero, Vector3.right);
         [SerializeField] float laneDepth = 10;
         // 뒤쪽 도로가 트인 구간(레일 좌표). 그 밖은 집들이 있어 집 앞(nearDepth)으로만 다닌다.
-        [SerializeField] float openFrom = -1000, openTo = 1000, nearDepth = 5;
+        [SerializeField] float openFrom = -1000, openTo = 1000, nearDepth = 9;
         [SerializeField] float patrolWidth = 4, minS = -1000, maxS = 1000;
         [SerializeField] float walk = 1.3f, run = 3.4f, scan = 4.2f;
         [SerializeField] float searchSeconds = 4, checkSeconds = 1.15f, spotRadius = 7.5f;
@@ -37,7 +39,6 @@ namespace LightEscape.Enemies
         Material markerInstance;
         float homeS, suspicion, timer, checkTimer, lastPrint, phase, aimS;
         int direction = 1;
-        const float CheckDepth = 2.9f;   // 엄폐물 뒷면(2.03) 바로 뒤
         (HideSpot spot, float s)? checking;
 
         public void Configure(RailFrame rail, float depth, float width, float min, float max,
@@ -276,10 +277,10 @@ namespace LightEscape.Enemies
             }
             if (checking is { } target && target.spot)
             {
-                // 숨을 곳 바로 뒤(엄폐물 뒷면 너머)까지 다가와 그 너머를 손전등으로 비춰 본다.
+                // 숨을 곳 정면 뒤쪽, 멀리(뒤쪽 도로 레인)에 서서 손전등으로 비춰 본다. 가까이 오지 않는다.
+                // 가까이서 엄폐물 사이 틈으로 비스듬히 보면 엄폐물 앞의 플레이어가 옆에서 보이므로, 항상 멀리서 정면으로만 본다.
                 // 판정은 손전등 빛(엄폐물 Raycast) 그대로라, 앞면에 숙여 있으면 엄폐물이 빛을 막아 준다. 서 있으면 머리가 보인다.
-                float stand = target.s;
-                if (!Route(stand, CheckDepth, run))
+                if (!Route(target.s, Lane(target.s), run))
                 {
                     Aim(target.s, .5f);
                     return;
