@@ -5,6 +5,7 @@ Shader "LightEscape/ForestSky"
     {
         _Mist ("Horizon (no fog)", Color) = (.435, .514, .56, 1)
         _Zenith ("Upper sky", Color) = (.108, .15, .198, 1)
+        _EdgeFade ("Side edge fade", Range(0, .5)) = .15
     }
     SubShader
     {
@@ -21,16 +22,17 @@ Shader "LightEscape/ForestSky"
             CBUFFER_START(UnityPerMaterial)
                 half4 _Mist;
                 half4 _Zenith;
+                half _EdgeFade;
             CBUFFER_END
             struct Input { float4 position : POSITION; float2 uv : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            struct Varyings { float4 position : SV_POSITION; float height : TEXCOORD0; UNITY_VERTEX_OUTPUT_STEREO };
+            struct Varyings { float4 position : SV_POSITION; float2 heightSide : TEXCOORD0; UNITY_VERTEX_OUTPUT_STEREO };
             Varyings Vert(Input input)
             {
                 Varyings o;
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 o.position = TransformObjectToHClip(input.position.xyz);
-                o.height = (input.uv.y - .25) * 100;
+                o.heightSide = float2((input.uv.y - .25) * 100, input.uv.x);
                 return o;
             }
             half4 Frag(Varyings i) : SV_Target
@@ -39,7 +41,9 @@ Shader "LightEscape/ForestSky"
                 #if defined(FOG_LINEAR) || defined(FOG_EXP) || defined(FOG_EXP2)
                     horizon = unity_FogColor.rgb;
                 #endif
-                return half4(lerp(horizon, _Zenith.rgb, smoothstep(1.5, 20, i.height)), 1);
+                // 양옆 끝은 안개 색으로 풀어 배경이 잘린 선이 보이지 않게 한다
+                half side = smoothstep(0, max(_EdgeFade, .001), min(i.heightSide.y, 1 - i.heightSide.y));
+                return half4(lerp(horizon, _Zenith.rgb, smoothstep(1.5, 20, i.heightSide.x) * side), 1);
             }
             ENDHLSL
         }
