@@ -10,7 +10,7 @@ namespace LightEscape.Core
         Wall, Fence, Tree, Rock, SnowDrift, Twig, Boat, PatrolBoat, Lighthouse,
         IceFloe, Building, Car, Dumpster, Lamp, SnowFloor, Backdrop, FrozenPuddle, MetalCan, Meat,
         LaundryCart, MirrorStand, Marker, Culvert, Watchtower, CellBlock, PrisonSkyline, Hillside,
-        CuttableFence, BoltCutters
+        CuttableFence, BoltCutters, ForestBackdrop, HuntingCabin, Coast
     }
 
     public sealed class VisualCatalog : ScriptableObject

@@ -18,12 +18,14 @@ namespace LightEscape.UI
         [SerializeField] Color safe = new Color32(230,220,192,255);
         Sprite eye, ring;
         PlayerController player;
-        PatrolDog dog;
+        readonly System.Collections.Generic.List<(PatrolDog dog, Image alert, Image suspicion, Image outline)> indicators = new();
+        Sprite alertIcon, suspicionIcon;
         Camera view;
-        Image frost, meat, cover, alert, suspicion, outline;
-        Image hint;
+        Image frost, meat, cover;
+        Image hint, dropMeat;
         Image toolIcon, spaceKey;
         float hintUntil;
+        bool jumpHint;
 
         void OnEnable() => GameEvents.OnHint += ShowHint;
         void OnDisable() => GameEvents.OnHint -= ShowHint;
@@ -31,6 +33,7 @@ namespace LightEscape.UI
         void ShowHint(Vector2 direction)
         {
             hintUntil = Time.time + 1.5f;
+            jumpHint = direction == Vector2.up;
             hint.rectTransform.localRotation = Quaternion.FromToRotation(Vector3.right, direction);
         }
 
@@ -64,10 +67,12 @@ namespace LightEscape.UI
         ScreenFade Build()
         {
             player = meter.GetComponent<PlayerController>();
-            dog = FindFirstObjectByType<PatrolDog>();
             view = Camera.main;
             hint = ImageAt("Direction",IconFactory.Create(IconFactory.Symbol.Arrow),60,normal);
             hint.enabled = false;
+            dropMeat = ImageAt("Drop Meat",hint.sprite,48,normal);
+            dropMeat.rectTransform.localRotation = Quaternion.Euler(0,0,-90);
+            dropMeat.enabled = false;
             toolIcon = ImageAt("Cutters",IconFactory.Create(IconFactory.Symbol.Cutters),55,normal);
             spaceKey = ImageAt("Cut",IconFactory.Create(IconFactory.Symbol.Spacebar),64,safe);
             spaceKey.rectTransform.sizeDelta = new Vector2(118,64);
@@ -77,13 +82,19 @@ namespace LightEscape.UI
             frost.rectTransform.offsetMin = frost.rectTransform.offsetMax = Vector2.zero;
             meat = ImageAt("Meat",IconFactory.Create(IconFactory.Symbol.Meat),46,normal);
             cover = ImageAt("Sheltered",IconFactory.Create(IconFactory.Symbol.Cover),42,safe);
-            alert = ImageAt("Alert",IconFactory.Create(IconFactory.Symbol.Alert),56,normal);
-            suspicion = ImageAt("Suspicion",IconFactory.Create(IconFactory.Symbol.Ring),56,normal);
-            outline = ImageAt("Outline",suspicion.sprite,56,new Color(0,0,0,.38f));
-            outline.transform.SetSiblingIndex(suspicion.transform.GetSiblingIndex());
-            suspicion.type = Image.Type.Filled;
-            suspicion.fillMethod = Image.FillMethod.Radial360;
-            suspicion.fillOrigin = (int)Image.Origin360.Top;
+            alertIcon = IconFactory.Create(IconFactory.Symbol.Alert);
+            suspicionIcon = IconFactory.Create(IconFactory.Symbol.Ring);
+            foreach (var dog in FindObjectsByType<PatrolDog>(FindObjectsSortMode.None))
+            {
+                var outline = ImageAt("Outline",suspicionIcon,56,new Color(0,0,0,.38f));
+                var alert = ImageAt("Alert",alertIcon,56,normal);
+                var suspicion = ImageAt("Suspicion",suspicionIcon,56,normal);
+                suspicion.type = Image.Type.Filled;
+                suspicion.fillMethod = Image.FillMethod.Radial360;
+                suspicion.fillOrigin = (int)Image.Origin360.Top;
+                suspicion.fillAmount = 0;
+                indicators.Add((dog,alert,suspicion,outline));
+            }
             eye = IconFactory.Create(false);
             ring = IconFactory.Create(true);
             eyeImage = ImageAt("Eye", eye, 90, safe);
@@ -115,19 +126,27 @@ namespace LightEscape.UI
             frost.color = new Color(.8f,.93f,1,buried ? .15f+.85f*player.Frost : 0);
             var above = player.transform.position + Vector3.up *
                 (player.State == PlayerState.Normal ? 2.4f : 1.55f);
-            Mark(meat, player.Meat && !buried, above);
-            Mark(hint,Time.time < hintUntil && player.State != PlayerState.Dead,above + Vector3.right);
+            bool showDrop = player.CanDropMeat && Time.time >= hintUntil;
+            Mark(meat, player.Meat && !buried, above + (showDrop ? Vector3.left*.48f : Vector3.zero));
+            Mark(dropMeat,showDrop,above + Vector3.right*.48f + Vector3.up*(.07f*Mathf.Sin(Time.time*6)));
+            if (player.State == PlayerState.Dead) hintUntil = 0;
+            bool showJump = jumpHint && Time.time < hintUntil;
+            Mark(hint,Time.time < hintUntil,above + Vector3.right);
             bool carrying = player.Cutters && !player.Cutters.IsCutting && !player.Cutters.Open;
             bool ready = carrying && player.Cutters.InReach;
             Mark(toolIcon,carrying,above + (ready ? Vector3.left : Vector3.zero));
-            Mark(spaceKey,ready,above + Vector3.right*.55f + Vector3.up*(.075f*Mathf.Sin(Time.time*8)));
-            Mark(cover,player.State == PlayerState.Hide,above + (player.Meat ? Vector3.left*.75f : Vector3.zero));
-            bool visible = dog && dog.Suspicion > 0;
-            var position = dog ? dog.transform.position + Vector3.up * 2.3f : Vector3.zero;
-            Mark(alert,visible,position);
-            Mark(outline,visible,position);
-            Mark(suspicion,visible,position);
-            suspicion.fillAmount = Mathf.MoveTowards(suspicion.fillAmount,visible ? dog.Suspicion : 0,Time.deltaTime*4);
+            Mark(spaceKey,ready || showJump,above + Vector3.right*(showJump ? -.55f : .55f)
+                + Vector3.up*(.075f*Mathf.Sin(Time.time*8)));
+            Mark(cover,buried || player.State == PlayerState.Hide,above + (!buried && player.Meat ? Vector3.left*.75f : Vector3.zero));
+            foreach (var (dog,alert,suspicion,outline) in indicators)
+            {
+                bool visible = dog && dog.Suspicion > 0;
+                var position = dog ? dog.transform.position + Vector3.up * 2.3f : Vector3.zero;
+                Mark(alert,visible,position);
+                Mark(outline,visible,position);
+                Mark(suspicion,visible,position);
+                suspicion.fillAmount = Mathf.MoveTowards(suspicion.fillAmount,visible ? dog.Suspicion : 0,Time.deltaTime*4);
+            }
         }
 
         void Mark(Image image, bool visible, Vector3 point)
@@ -138,7 +157,7 @@ namespace LightEscape.UI
 
         void OnDestroy()
         {
-            foreach (var icon in new[] {eye, ring, frost?.sprite, meat?.sprite, cover?.sprite, alert?.sprite, suspicion?.sprite, hint?.sprite, toolIcon?.sprite, spaceKey?.sprite})
+            foreach (var icon in new[] {eye, ring, frost?.sprite, meat?.sprite, cover?.sprite, alertIcon, suspicionIcon, hint?.sprite, toolIcon?.sprite, spaceKey?.sprite})
             {
                 if (!icon) continue;
                 Destroy(icon.texture);

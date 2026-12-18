@@ -33,10 +33,14 @@ namespace LightEscape.Detection
 
         void LateUpdate()
         {
+            if (player.SnowProtected)
+            {
+                Clear();
+                return;
+            }
             if (player.State == PlayerState.Dead || Value >= 1) return;
             float amount = 0;
-            if (player.State != PlayerState.Buried &&
-                player.State != PlayerState.Underwater)
+            if (player.State != PlayerState.Underwater)
                 foreach (var detector in detectors) amount += detector.GetExposure(points);
 
             IsExposed = amount > 0;

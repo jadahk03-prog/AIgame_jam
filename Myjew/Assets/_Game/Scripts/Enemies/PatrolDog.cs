@@ -14,7 +14,10 @@ namespace LightEscape.Enemies
         public Vector3 Target => target;
         [SerializeField] float patrolWidth = 1.1f, patrolSpeed = 1, runSpeed = 4.2f;
         [SerializeField] float alertTime = 1.5f, loud = 10, searchTime = 6;
-        [SerializeField] float smell = 1.2f, buriedSmell = .4f, lureRadius = 8, eatTime = 5;
+        [SerializeField] float graceTime;
+        [SerializeField] float approachDelay;
+        [SerializeField] float smell = 1.2f, lureRadius = 8, eatTime = 5;
+        [SerializeField] float loseTrailSeconds = 2;
         Vector3 home, target;
         int direction = 1, segment, cursor;
         float timer, lastHeard = -10;
@@ -23,6 +26,14 @@ namespace LightEscape.Enemies
         PickupItem meat;
         Transform head;
         Quaternion neutral;
+
+        public void Configure(float width, float alertSeconds, float grace, float delay)
+        {
+            patrolWidth = width;
+            alertTime = alertSeconds;
+            graceTime = grace;
+            approachDelay = delay;
+        }
 
         void Awake()
         {
@@ -57,14 +68,26 @@ namespace LightEscape.Enemies
             if (head) head.localRotation = neutral;
         }
 
+        Vector3 GroundTarget(float x)
+        {
+            var goal = new Vector3(x,0,0);
+            var height = Vector3.up * .4f;
+            // Stop at the rock face even if the sound came from the top.
+            if (Physics.Linecast(transform.position + height,goal + height,out var hit,
+                    1 << GameLayers.NoFootprint,QueryTriggerInteraction.Ignore))
+                return hit.point - height + hit.normal * .42f;
+            return goal;
+        }
+
         void Hear(Vector3 point, float radius)
         {
             // 체감 거리 기준은 횡스크롤 레일. 배경 레인의 연출용 깊이는 제외한다.
             if (State == Mode.Lured || State == Mode.Eating || State == Mode.Return ||
                 Mathf.Abs(point.x - transform.position.x) > radius ||
                 Time.time - lastHeard < .12f) return;
+            if (State == Mode.Alert && (Suspicion >= 1 || (alertTime - timer < graceTime && radius < loud))) return;
             lastHeard = Time.time;
-            target = new Vector3(point.x,0,0);
+            target = GroundTarget(point.x);
             if (State == Mode.Search || State == Mode.Investigate)
             {
                 State = Mode.Investigate;
@@ -72,7 +95,8 @@ namespace LightEscape.Enemies
             }
             if (State == Mode.Alert || radius >= loud)
             {
-                State = Mode.Investigate;
+                State = approachDelay > 0 ? Mode.Alert : Mode.Investigate;
+                timer = approachDelay;
                 Suspicion = 1;
                 return;
             }
@@ -89,16 +113,24 @@ namespace LightEscape.Enemies
             return (transform.position - goal).sqrMagnitude < .0025f;
         }
 
-        void Update()
+        void LateUpdate()
         {
             if (!player || player.State == PlayerState.Dead) return;
+            bool buried = player.SnowProtected;
+            if (buried && (State == Mode.Alert || State == Mode.Investigate || State == Mode.Search))
+            {
+                if (player.BuriedSeconds < loseTrailSeconds) return;
+                State = Mode.Return;
+                Suspicion = 0;
+                target = home;
+            }
             timer -= Time.deltaTime;
             if (State != Mode.Eating && State != Mode.Lured && meat &&
                 meat.State == PickupItem.Status.Dropped &&
                 Mathf.Abs(meat.transform.position.x - transform.position.x) <= lureRadius)
             {
                 State = Mode.Lured;
-                target = new Vector3(meat.transform.position.x,0,0);
+                target = GroundTarget(meat.transform.position.x);
             }
 
             if (head) head.localRotation = neutral;
@@ -114,7 +146,7 @@ namespace LightEscape.Enemies
                         head.rotation = look;
                     }
                     else transform.forward = target - transform.position;
-                    if (timer <= 0) State = Mode.Idle;
+                    if (timer <= 0) State = Suspicion >= 1 ? Mode.Investigate : Mode.Idle;
                     break;
                 case Mode.Investigate:
                     if (Move(target,runSpeed))
@@ -128,7 +160,7 @@ namespace LightEscape.Enemies
                 case Mode.Search:
                     if (Move(target,runSpeed * .75f) && trail &&
                         trail.Next(transform.position.x, ref segment, ref cursor, out var next))
-                        target = next;
+                        target = GroundTarget(next.x);
                     if (timer <= 0) State = Mode.Return;
                     break;
                 case Mode.Lured:
@@ -152,10 +184,9 @@ namespace LightEscape.Enemies
             }
 
             if (State != Mode.Alert && State != Mode.Investigate && State != Mode.Search) Suspicion = 0;
-            if (State == Mode.Lured || State == Mode.Eating) return;
+            if (buried || State == Mode.Return || State == Mode.Lured || State == Mode.Eating) return;
             var offset = player.transform.position - transform.position;
-            float radius = player.State == PlayerState.Buried ? buriedSmell :
-                player.State == PlayerState.Hide ? smell : .62f;
+            float radius = player.State == PlayerState.Hide ? smell : .62f;
             if (offset.sqrMagnitude <= radius * radius) GameEvents.Catch(player);
         }
     }

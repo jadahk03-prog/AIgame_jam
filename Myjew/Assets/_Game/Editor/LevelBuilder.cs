@@ -98,7 +98,11 @@ namespace LightEscape.Editor
             RenderSettings.ambientLight = MaterialFactory.Tint("5E6B78");
 
             CreateVolume();
-            if (full) BuildPrison(actions, night);
+            if (full)
+            {
+                BuildPrison(actions, night);
+                BuildForest();
+            }
             else BuildTestRoom(actions, night);
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
                 throw new System.IO.IOException(ScenePath);
@@ -314,6 +318,7 @@ namespace LightEscape.Editor
 
         static void DefaultVisual(VisualSlot slot, Transform visual)
         {
+            if (BuildForestVisual(slot,visual)) return;
             if (BuildPrisonVisual(slot,visual)) return;
             if (BuildStealthVisual(slot.Id,visual)) return;
             if (slot.Id == VisualId.Player)

@@ -13,7 +13,7 @@ namespace LightEscape.UI
         {
             if (!other.TryGetComponent<PlayerController>(out _)) return;
             GameEvents.Hint(direction);
-            gameObject.SetActive(false);
+            if (direction != Vector2.up) gameObject.SetActive(false);
         }
     }
 }

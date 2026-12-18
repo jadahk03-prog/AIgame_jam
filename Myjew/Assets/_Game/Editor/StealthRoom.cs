@@ -53,15 +53,22 @@ namespace LightEscape.Editor
             AttachVisual(meat,VisualId.Meat);
             SavePrefab(meat,new(-32.6f,0,0));
 
-            var dog = new GameObject("PatrolDog");
-            dog.transform.forward = Vector3.right;
-            dog.AddComponent<PatrolDog>();
-            AttachVisual(dog,VisualId.Dog);
-            SavePrefab(dog,new(-26.2f,0,10));
+            PatrolPair("PatrolDog","DogHandler",-26.2f,10,1.1f,forest:false);
+        }
 
-            var handler = new GameObject("DogHandler");
+        static void PatrolPair(string dogName,string handlerName,float x,float depth,float width,
+            float alert = 1.5f,float grace = 0,float delay = 0,bool forest = true)
+        {
+            var dog = new GameObject(dogName);
+            dog.transform.forward = Vector3.right;
+            var patrol = dog.AddComponent<PatrolDog>();
+            patrol.Configure(width,alert,grace,delay);
+            AttachVisual(dog,VisualId.Dog);
+            SavePrefab(dog,new(x,0,depth));
+
+            var handler = new GameObject(handlerName);
             handler.transform.forward = Vector3.right;
-            handler.AddComponent<DogHandler>();
+            var partner = handler.AddComponent<DogHandler>();
             AttachVisual(handler,VisualId.Handler);
             var light = new GameObject("Handler Flashlight").AddComponent<Light>();
             light.transform.SetParent(handler.transform,false);
@@ -72,9 +79,19 @@ namespace LightEscape.Editor
             light.color = MaterialFactory.Tint("FFE7A6");
             light.intensity = 1500;
             light.shadows = LightShadows.Soft;
-            light.gameObject.AddComponent<SearchLight>().ConfigureFlashlight();
+            if (forest)
+            {
+                partner.EnablePatrolLight();
+                light.range = 24;
+                light.intensity = 550;
+                light.spotAngle = 12;
+                light.innerSpotAngle = 9;
+            }
+            light.gameObject.AddComponent<SearchLight>().ConfigureFlashlight(forest ? Beam(light,3) : null);
             light.gameObject.SetActive(false);
-            SavePrefab(handler,new(-25.2f,0,10));
+            SavePrefab(handler,new(x+1,0,depth));
+            partner.Link(patrol);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(partner);
         }
 
         static void Surface(string name, VisualId id, SurfaceKind kind, float x, float width)
@@ -109,7 +126,7 @@ namespace LightEscape.Editor
             switch (id)
             {
                 case VisualId.Tree:
-                    Cube("Trunk",new(0,2,0),new(1.6f,4,1.6f));
+                    Shape(v,PrimitiveType.Cylinder,"Trunk",new(0,2,0),new(1.6f,2,1.6f));
                     for (int i=0;i<4;i++)
                     {
                         float w = 3.9f-i*.8f;

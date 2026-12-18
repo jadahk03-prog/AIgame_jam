@@ -81,7 +81,15 @@ namespace LightEscape.Detection
                 pool.Push(dot.transform);
             }
             var mark = pool.Pop();
-            mark.position = new Vector3(p.x,.018f,p.z + (index % 2 == 0 ? .09f : -.09f));
+            var ground = p + Vector3.forward * (index % 2 == 0 ? .09f : -.09f);
+            mark.rotation = Quaternion.identity;
+            if (Physics.Raycast(ground + Vector3.up*.25f, Vector3.down, out var hit,.6f,
+                    Physics.DefaultRaycastLayers & ~(1 << GameLayers.Player),QueryTriggerInteraction.Ignore))
+            {
+                ground = hit.point;
+                mark.rotation = Quaternion.FromToRotation(Vector3.up,hit.normal);
+            }
+            mark.position = ground + mark.up * .018f;
             mark.gameObject.SetActive(true);
             prints.Add(new Print { mark = mark, expires = Time.time + lifetime, run = run, index = ++index });
         }

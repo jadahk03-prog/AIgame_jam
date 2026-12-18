@@ -6,20 +6,31 @@ namespace LightEscape.Enemies
     public sealed class DogHandler : MonoBehaviour
     {
         [SerializeField] float speed = 3.5f, lightDepth = 26, height = 8;
-        PatrolDog dog;
+        [SerializeField] PatrolDog dog;
+        [SerializeField] bool patrolLight;
+        public void EnablePatrolLight() => patrolLight = true;
+        public PatrolDog Partner => dog;
+        public void Link(PatrolDog partner) => dog = partner;
         SearchLight lamp;
         Vector3 home;
+        float beamX;
 
         void Awake()
         {
             home = transform.position;
-            dog = FindFirstObjectByType<PatrolDog>();
+            beamX = home.x;
+            if (!dog) dog = FindFirstObjectByType<PatrolDog>();
             lamp = GetComponentInChildren<SearchLight>(true);
         }
 
         void Update()
         {
             bool searching = dog.State == PatrolDog.Mode.Investigate || dog.State == PatrolDog.Mode.Search;
+            if (patrolLight)
+            {
+                PatrolWithLight(searching);
+                return;
+            }
             if (dog.State == PatrolDog.Mode.Alert)
             {
                 lamp.gameObject.SetActive(false);
@@ -36,6 +47,26 @@ namespace LightEscape.Enemies
             lamp.transform.position = new Vector3(transform.position.x,height,lightDepth);
             lamp.transform.forward = dog.Target - lamp.transform.position;
             lamp.gameObject.SetActive(searching);
+        }
+
+        void PatrolWithLight(bool searching)
+        {
+            bool distracted = dog.State == PatrolDog.Mode.Lured || dog.State == PatrolDog.Mode.Eating;
+            var goal = home;
+            if (searching || dog.State == PatrolDog.Mode.Idle)
+                goal.x = dog.transform.position.x + 1;
+            if (searching) goal.z = 12;
+            transform.position = Vector3.MoveTowards(transform.position,goal,speed*Time.deltaTime);
+            float scan = Mathf.Sin(Time.time * .55f + home.x) * 5.5f;
+            float x = searching || dog.State == PatrolDog.Mode.Alert ? dog.Target.x : transform.position.x + scan;
+            beamX = Mathf.MoveTowards(beamX,x,Time.deltaTime * (searching ? 3 : 2.5f));
+            var aim = new Vector3(beamX,.48f,0);
+            if (distracted) aim = dog.Target;
+            var hand = transform.position + Vector3.up * 1.27f;
+            transform.forward = Vector3.ProjectOnPlane(aim-hand,Vector3.up).normalized;
+            lamp.transform.position = hand + transform.forward * .76f;
+            lamp.transform.forward = aim - lamp.transform.position;
+            lamp.gameObject.SetActive(!distracted && dog.State != PatrolDog.Mode.Return);
         }
     }
 }

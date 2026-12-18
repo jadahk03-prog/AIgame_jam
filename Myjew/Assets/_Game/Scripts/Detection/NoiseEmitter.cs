@@ -28,7 +28,7 @@ namespace LightEscape.Detection
             var p = transform.position;
             float moved = Mathf.Abs(p.x - last.x);
             last = p;
-            if (player.State == PlayerState.Dead)
+            if (player.State == PlayerState.Dead || player.SnowProtected)
             {
                 airborne = false;
                 standingOn = null;

@@ -48,8 +48,9 @@ namespace LightEscape.Detection
             elapsed = 0;
         }
 
-        public void ConfigureFlashlight()
+        public void ConfigureFlashlight(LineRenderer beam = null)
         {
+            incidentBeam = beam;
             sweep = false;
             glowDiameter = 0;
         }
@@ -125,6 +126,7 @@ namespace LightEscape.Detection
 
         public float GetExposure(PlayerSamplePoints points)
         {
+            if (points.SnowProtected) return 0;
             if (!spot.isActiveAndEnabled || spot.type != LightType.Spot || spot.intensity <= 0) return 0;
             float limit = Mathf.Cos(spot.spotAngle * .5f * Mathf.Deg2Rad);
             return (Visible(points.Head, limit) + Visible(points.Chest, limit) +

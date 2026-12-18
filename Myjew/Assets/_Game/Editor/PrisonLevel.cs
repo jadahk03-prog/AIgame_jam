@@ -39,7 +39,6 @@ namespace LightEscape.Editor
             SavePrefab(floor,new(DoorX-45,-.5f,0));
             Box("Prison Snow",new((224+DoorX)/2,-.5f,0),new(224-DoorX,1,40),VisualId.SnowFloor);
             Boundary("Cell Boundary",-1);
-            Boundary("Forest Edge",174);
             Decoration("Backdrop_Prison", VisualId.PrisonSkyline,Vector3.zero);
             Decoration("Cell Block",VisualId.CellBlock,new(DoorX-58,0,0));
             Decoration("Wire Fence",VisualId.Fence,new(DoorX,0,4));

@@ -23,6 +23,7 @@ namespace LightEscape.Core
                 case VisualId.Culvert:
                 case VisualId.Tree:
                 case VisualId.Wall: gameObject.layer = GameLayers.Occluder; break;
+                case VisualId.Rock:
                 case VisualId.FrozenPuddle: gameObject.layer = GameLayers.NoFootprint; break;
                 case VisualId.Backdrop: gameObject.layer = GameLayers.Background; break;
             }

@@ -40,7 +40,9 @@ namespace LightEscape.Gimmicks
             State = Status.Flying;
             from = player.transform.position + Vector3.up * .8f;
             to = player.transform.position + player.transform.forward * reach;
-            to.y = 0;
+            if (Physics.Raycast(to + Vector3.up * 1.5f,Vector3.down,out var ground,4,
+                    Physics.DefaultRaycastLayers & ~(1 << GameLayers.Player),QueryTriggerInteraction.Ignore))
+                to.y = ground.point.y;
             elapsed = 0;
             transform.position = from;
             visual.gameObject.SetActive(true);

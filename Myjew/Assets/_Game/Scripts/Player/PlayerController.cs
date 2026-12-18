@@ -19,13 +19,20 @@ namespace LightEscape.Player
         public FenceExit Cutters { get; private set; }
         public float Frost => State == PlayerState.Buried ? Mathf.Clamp01(1 - (buriedUntil - Time.time) / burialDuration) : 0;
         float buriedUntil, burialDuration;
+        float entryDirection;
+        bool thawing;
+        public bool SnowProtected => State == PlayerState.Buried;
+        public float BuriedSeconds => State == PlayerState.Buried ? Time.time - (buriedUntil - burialDuration) : 0;
+        public bool CanDropMeat => Meat && motor.isGrounded &&
+            (State == PlayerState.Normal || State == PlayerState.Crouch) &&
+            !Zone<HideSpot>() && !Zone<SnowDrift>();
         bool releasedCover;
         readonly Collider[] zones = new Collider[12];
 
         public T Zone<T>() where T : Component
         {
             int count = Physics.OverlapSphereNonAlloc(transform.position + Vector3.up * .12f,
-                .09f, zones, Physics.AllLayers, QueryTriggerInteraction.Collide);
+                typeof(T) == typeof(SnowDrift) ? .4f : .09f, zones, Physics.AllLayers, QueryTriggerInteraction.Collide);
             for (int i = 0; i < count; i++)
                 if (zones[i].isTrigger && zones[i].TryGetComponent<T>(out var zone)) return zone;
             return null;
@@ -62,6 +69,7 @@ namespace LightEscape.Player
             Meat = null;
             Cutters = null;
             releasedCover = false;
+            thawing = false;
             State = dead ? PlayerState.Dead : PlayerState.Normal;
             vertical = 0;
             groundedUntil = jumpUntil = -1;
@@ -83,10 +91,30 @@ namespace LightEscape.Player
             return count == 0 || (count == 1 && clearance[0] == motor);
         }
 
+        bool TryBury(float x)
+        {
+            if (!motor.isGrounded || thawing || (State != PlayerState.Normal && State != PlayerState.Crouch))
+                return false;
+            var snow = Zone<SnowDrift>();
+            if (!snow) return false;
+            SetHeight(crouchHeight);
+            State = PlayerState.Buried;
+            burialDuration = snow.Duration;
+            buriedUntil = Time.time + burialDuration;
+            entryDirection = Mathf.Abs(x) > .01f ? Mathf.Sign(x) : 0;
+            jumpUntil = -1;
+            return true;
+        }
+
         void Update()
         {
             if (State == PlayerState.Dead || Time.deltaTime <= 0) return;
             bool low = crouch.IsPressed();
+            if (thawing)
+            {
+                if (!low || !Zone<SnowDrift>()) thawing = false;
+                else low = false;
+            }
             float x = move.ReadValue<Vector2>().x;
             bool jumping = jump.WasPressedThisFrame();
             if (Cutters && Cutters.Open) Cutters = null;
@@ -115,37 +143,53 @@ namespace LightEscape.Player
             }
             bool moving = Mathf.Abs(x) > .01f;
             if (!low) releasedCover = false;
-            if (State == PlayerState.Hide || State == PlayerState.Buried)
+            if (SnowProtected)
             {
-                bool cold = State == PlayerState.Buried && Time.time >= buriedUntil;
-                if (!moving && !jumping && !cold) return;
-                State = PlayerState.Crouch;
-                releasedCover = true;
-                if (jumping || cold) low = false;
-            }
-            if (motor.isGrounded && State != PlayerState.Crawl)
-            {
-                var item = Zone<PickupItem>();
-                if (!Meat && item && item.State == PickupItem.Status.Ready)
+                if (!jumping && Time.time < buriedUntil && Zone<SnowDrift>())
                 {
-                    Meat = item;
-                    item.Take();
-                }
-                var spot = Zone<HideSpot>();
-                var drift = Zone<SnowDrift>();
-                if (low && !releasedCover && !jumping && (spot || drift) &&
-                    (!moving || crouch.WasPressedThisFrame()))
-                {
-                    SetHeight(crouchHeight);
-                    State = spot ? PlayerState.Hide : PlayerState.Buried;
-                    if (!spot)
+                    if (!moving) entryDirection = 0;
+                    if (!moving || x * entryDirection > 0) return;
+                    // A new movement input moves through the snow without restarting the timer.
+                    motor.Move((RailDirection * (x * crouchSpeed) + Vector3.down * 2) * Time.deltaTime);
+                    if (Zone<SnowDrift>()) return;
+                    State = PlayerState.Crouch;
+                    if (!low && CanStand())
                     {
-                        burialDuration = drift.Duration;
-                        buriedUntil = Time.time + burialDuration;
+                        SetHeight(standingHeight);
+                        State = PlayerState.Normal;
                     }
                     return;
                 }
-                if (Meat && !spot && !drift && crouch.WasPressedThisFrame())
+                thawing = Time.time >= buriedUntil;
+                State = PlayerState.Crouch;
+                if (jumping || thawing) low = false;
+            }
+            if (State == PlayerState.Hide)
+            {
+                if (!moving && !jumping) return;
+                State = PlayerState.Crouch;
+                releasedCover = true;
+                if (jumping) low = false;
+            }
+            if (low && !jumping && TryBury(x)) return;
+            var item = Zone<PickupItem>();
+            bool collected = !Meat && item && item.State == PickupItem.Status.Ready;
+            if (collected)
+            {
+                Meat = item;
+                item.Take();
+            }
+            if (motor.isGrounded && State != PlayerState.Crawl)
+            {
+                var spot = Zone<HideSpot>();
+                if (low && !releasedCover && !jumping && spot &&
+                    (!moving || crouch.WasPressedThisFrame()))
+                {
+                    SetHeight(crouchHeight);
+                    State = PlayerState.Hide;
+                    return;
+                }
+                if (!collected && crouch.WasPressedThisFrame() && CanDropMeat)
                 {
                     Meat.Throw(this);
                     Meat = null;
@@ -193,6 +237,8 @@ namespace LightEscape.Player
             var side = Vector3.Cross(Vector3.up, RailDirection);
             float lateralError = Vector3.Dot(transform.position - origin, side);
             if (Mathf.Abs(lateralError) > .00001f) transform.position -= side * lateralError;
+            // Resolve landing and crossing into snow before detectors run in LateUpdate.
+            if (low && !jumping) TryBury(x);
         }
     }
 }
