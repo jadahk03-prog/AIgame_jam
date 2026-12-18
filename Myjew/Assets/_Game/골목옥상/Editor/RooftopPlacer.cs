@@ -4,35 +4,45 @@ using UnityEngine;
 
 namespace LightEscape.Editor
 {
-    /// <summary>본토 나무 맵에 마을 입구를 놓고, 그 끝에 골목·옥상 구간을 잇는다. 장면을 새로 만들 때도 호출된다.</summary>
+    /// <summary>도시 끝 계단 아래에 창고를 세우고, 그 문에서 골목·옥상과 건물 위층으로 잇는다. 장면을 새로 만들 때도 호출된다.</summary>
     public static class RooftopPlacer
     {
         const string Folder = "Assets/_Game/골목옥상/";
-        const float EndX = 814.5f, EndY = 13.5f;
+        const string Upper = "Assets/_Game/위층/위층.prefab";
+        const float WallX = 601.5f;
 
-        [MenuItem("Tools/Light Escape/Place Village And Rooftop")]
+        [MenuItem("Tools/Light Escape/Place Alley And Rooftop")]
         public static void Place()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
-            var wall = GameObject.Find("Harbor End");
-            var mainland = GameObject.Find("본토 맵");
-            var village = AssetDatabase.LoadAssetAtPath<GameObject>(Folder + "마을 입구.prefab");
+            var wall = GameObject.Find("City End Wall");
+            var door = AssetDatabase.LoadAssetAtPath<GameObject>(Folder + "도시 끝 창고.prefab");
             var roof = AssetDatabase.LoadAssetAtPath<GameObject>(Folder + "골목 옥상.prefab");
-            if (!wall || !mainland || !village || !roof)
+            var hint = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/Ladder Hint.prefab");
+            if (!wall || !door || !roof)
             {
-                Debug.LogWarning("[Light Escape] 골목 옥상을 놓지 못함: 본토 맵을 먼저 놓고 골목옥상 폴더를 확인");
+                Debug.LogWarning("[Light Escape] 골목 옥상을 놓지 못함: 도시를 먼저 만들고 골목옥상 폴더를 확인");
                 return;
             }
-            foreach (var name in new[] { "마을 입구", "골목 옥상" })
+            foreach (var name in new[] { "도시 끝 창고", "골목 옥상", "위층", "배관 안내" })
             {
                 var old = GameObject.Find(name);
                 if (old) Object.DestroyImmediate(old);
             }
-            // 마을은 본토 맵과 함께 꺼지도록 그 아래에 둔다.
-            var placed = (GameObject)PrefabUtility.InstantiatePrefab(village,wall.scene);
-            placed.transform.SetParent(mainland.transform,true);
+            // 도시가 끝나는 자리에서 게임이 끝나지 않고 창고로 이어진다.
+            var exit = GameObject.Find("City Exit");
+            if (exit) exit.SetActive(false);
+            wall.transform.position = new Vector3(WallX,wall.transform.position.y,0);
+            PrefabUtility.InstantiatePrefab(door,wall.scene);
             PrefabUtility.InstantiatePrefab(roof,wall.scene);
-            wall.transform.position = new Vector3(EndX,EndY,0);
+            if (hint)
+            {
+                var sign = (GameObject)PrefabUtility.InstantiatePrefab(hint,wall.scene);
+                sign.name = "배관 안내";
+                sign.transform.position = new Vector3(676.9f,-4,0);
+            }
+            var floor = AssetDatabase.LoadAssetAtPath<GameObject>(Upper);
+            if (floor) PrefabUtility.InstantiatePrefab(floor,wall.scene);
             EditorSceneManager.MarkSceneDirty(wall.scene);
         }
     }

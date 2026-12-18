@@ -11,13 +11,13 @@ using UnityEngine.UI;
 namespace LightEscape.Core
 {
     /// <summary>
-    /// 마을 끝 창고(enterX)로 들어가면 화면이 잠깐 어두워진 사이 골목·옥상 구간으로 시점과 분위기를 바꾼다.
-    /// 되돌아가면 원래대로 돌린다. 옥상 끝(endX)에 닿으면 천천히 어두워지고 처음부터 다시 시작한다.
+    /// 도시 끝 창고 문(doorX)으로 들어가면 화면이 잠깐 어두워진 사이 창고 안(enterX)으로 옮기고 골목·옥상 구간으로 시점과 분위기를 바꾼다.
+    /// 되돌아가면 원래대로 돌린다. 위층이 이어져 있지 않으면 옥상 끝(endX)에서 천천히 어두워지고 처음부터 다시 시작한다.
     /// </summary>
     public sealed class RooftopZone : MonoBehaviour
     {
         [SerializeField] GameObject content;
-        [SerializeField] float enterX = 652.5f, leaveX = 650.5f, endX = 812;
+        [SerializeField] float doorX = 598.6f, enterX = 652.5f, leaveX = 650.5f, endX = 812;
         [SerializeField] Vector3 cameraOffset, cameraAngle;
         [SerializeField] float fieldOfView = 35, fadeSeconds = .35f, endSeconds = 3;
         [SerializeField] Color fogColor = Color.gray;
@@ -28,6 +28,7 @@ namespace LightEscape.Core
         CinemachineCamera rig;
         CinemachineFollow follow;
         CameraDip dip;
+        UpperFloorZone upper;
         ForestAtmosphere atmosphere;
         WindGust wind;
         GameObject mainland;
@@ -46,6 +47,7 @@ namespace LightEscape.Core
         Color oldFog, oldBack, oldSky, oldEquator, oldGround, oldLight;
 
         public bool Inside => inside;
+        public GameObject Content => content;
 
         public void Configure(GameObject target, Vector3 offset, Vector3 angle, Color fog, Color top, Color middle, Color bottom)
         {
@@ -67,9 +69,11 @@ namespace LightEscape.Core
             view = Camera.main;
             if (!player || !rig || !view) { enabled = false; return; }
             follow = rig.GetComponent<CinemachineFollow>();
+            gameObject.AddComponent<AutoHop>();
             dip = rig.GetComponent<CameraDip>();
             atmosphere = FindFirstObjectByType<ForestAtmosphere>();
             wind = FindFirstObjectByType<WindGust>();
+            upper = FindFirstObjectByType<UpperFloorZone>();
             mainland = GameObject.Find("본토 맵");
             moon = RenderSettings.sun;
 
@@ -95,10 +99,10 @@ namespace LightEscape.Core
 
         void Update()
         {
-            if (busy) return;
+            if (busy || (upper && upper.Active)) return;
             float x = player.transform.position.x;
-            if (inside && x > endX) StartCoroutine(Finish());
-            else if (inside ? x < leaveX : x > enterX) StartCoroutine(Switch());
+            if (inside && x > endX && !upper) StartCoroutine(Finish());
+            else if (inside ? x < leaveX : x > doorX) StartCoroutine(Switch());
         }
 
         IEnumerator Fade(float from, float to, float seconds)
@@ -130,9 +134,21 @@ namespace LightEscape.Core
                 ? SceneManager.GetActiveScene().name : SceneManager.GetActiveScene().path);
         }
 
+        // 도시와 골목은 서로 떨어져 있다. 화면이 검을 때만 옮긴다.
+        void Put(float x)
+        {
+            var motor = player.GetComponent<CharacterController>();
+            bool on = motor.enabled;
+            motor.enabled = false;
+            var p = player.transform.position;
+            player.transform.position = new Vector3(x,p.y,p.z);
+            motor.enabled = on;
+        }
+
         void Enter()
         {
             inside = true;
+            if (player.transform.position.x < enterX) Put(enterX + .3f);
             // 먼저 끄면 안개 농도와 달 방향이 원래 값으로 돌아온다.
             if (atmosphere) atmosphere.enabled = false;
             if (dip) dip.enabled = false;
@@ -175,6 +191,7 @@ namespace LightEscape.Core
         void Leave()
         {
             inside = false;
+            if (player.transform.position.x > doorX) Put(doorX - 1.5f);
             if (mainland) mainland.SetActive(true);
             content.SetActive(false);
             if (moon) moon.enabled = true;
