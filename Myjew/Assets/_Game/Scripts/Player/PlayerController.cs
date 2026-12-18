@@ -29,6 +29,20 @@ namespace LightEscape.Player
         bool releasedCover;
         readonly Collider[] zones = new Collider[12];
 
+        // 챕터 시작 x (숲, 바다, 도시). 새 챕터에 들어서면 이전 챕터의 물품을 내려놓는다.
+        [SerializeField] float[] chapterStarts = { 174, 366, 512 };
+        int chapter;
+
+        // 바다: 보트 사다리 매달리기 / 잠수
+        [SerializeField] float hangSpeed = 1.6f, diveSeconds = .4f, climbSeconds = 1.1f;
+        MovingBoat boat;
+        BreathMeter breath;
+        float hangX, depth, attach = 1, climbT;
+        Vector3 attachFrom, climbFrom, climbTo;
+        bool diveLocked, climbing;
+        public MovingBoat Boat => boat;
+        public float HangX => hangX;
+
         public T Zone<T>() where T : Component
         {
             int count = Physics.OverlapSphereNonAlloc(transform.position + Vector3.up * .12f,
@@ -52,6 +66,7 @@ namespace LightEscape.Player
             move = map.FindAction("Move", true);
             jump = map.FindAction("Jump", true);
             crouch = map.FindAction("Crouch", true);
+            breath = GetComponent<BreathMeter>();
             SetRailDirection(RailDirection);
             SetHeight(standingHeight);
         }
@@ -70,10 +85,92 @@ namespace LightEscape.Player
             Cutters = null;
             releasedCover = false;
             thawing = false;
-            State = dead ? PlayerState.Dead : PlayerState.Normal;
+            climbing = false;
+            // 재시작 중 보트가 Hang()으로 다시 붙여 두었으면 매달린 상태로 깨어난다.
+            if (dead) boat = null;
+            State = dead ? PlayerState.Dead : boat ? PlayerState.Hang : PlayerState.Normal;
             vertical = 0;
             groundedUntil = jumpUntil = -1;
-            if (!dead && motor) SetHeight(standingHeight);
+            if (!dead && motor && !boat) SetHeight(standingHeight);
+        }
+
+        public void Hang(MovingBoat target, float localX, bool blend)
+        {
+            boat = target;
+            hangX = target.ClampHang(localX);
+            depth = 0;
+            diveLocked = climbing = false;
+            if (State != PlayerState.Dead) State = PlayerState.Hang;
+            vertical = 0;
+            groundedUntil = jumpUntil = -1;
+            SetHeight(standingHeight);
+            motor.enabled = false;
+            attachFrom = transform.position;
+            attach = blend ? 0 : 1;
+            transform.rotation = Quaternion.LookRotation(Vector3.forward);
+            if (!blend) transform.position = target.HangPoint(hangX, 0);
+        }
+
+        void LeaveChapterItems()
+        {
+            float px = transform.position.x;
+            int current = 0;
+            while (current < chapterStarts.Length && px >= chapterStarts[current]) current++;
+            if (current <= chapter) return;
+            chapter = current;
+            if (Meat)
+            {
+                Meat.Consume();
+                Meat = null;
+            }
+            if (Cutters && !Cutters.IsCutting) Cutters = null;
+        }
+
+        void UpdateHang(float x, bool low, bool jumping)
+        {
+            float dt = Time.deltaTime;
+            if (climbing)
+            {
+                climbT = Mathf.MoveTowards(climbT, 1, dt / climbSeconds);
+                float s = Mathf.SmoothStep(0, 1, climbT);
+                transform.position = Vector3.Lerp(climbFrom, climbTo, s) + Vector3.up * (Mathf.Sin(s * Mathf.PI) * 1.1f);
+                if (climbT < 1) return;
+                boat = null;
+                climbing = false;
+                motor.enabled = true;
+                State = PlayerState.Normal;
+                transform.rotation = Quaternion.LookRotation(RailDirection);
+                SetRailDirection(RailDirection);
+                return;
+            }
+
+            bool arrived = boat.Arrived;
+            if (!low) diveLocked = false;
+            if (jumping || arrived || (breath && breath.Empty)) diveLocked = true;
+            bool dive = low && !diveLocked && (!breath || breath.CanDive);
+            depth = Mathf.MoveTowards(depth, dive ? 1 : 0, dt / diveSeconds);
+            // 머리가 물에 잠긴 뒤부터 잠수로 본다.
+            State = depth >= .5f ? PlayerState.Underwater : PlayerState.Hang;
+
+            if (arrived) hangX = Mathf.MoveTowards(hangX, boat.HangMax, 3 * dt);
+            else hangX = boat.ClampHang(hangX + x * hangSpeed * dt);
+            if (State == PlayerState.Hang) hangX = boat.Shove(hangX);
+
+            attach = Mathf.MoveTowards(attach, 1, dt / .6f);
+            var target = boat.HangPoint(hangX, Mathf.SmoothStep(0, 1, depth));
+            // 사다리 칸을 한 칸씩 짚으며 오르내리는 느낌의 작은 들썩임 (양 끝에서는 0)
+            target.y += Mathf.Sin(depth * Mathf.PI * 6) * .05f;
+            transform.position = attach < 1
+                ? Vector3.Lerp(attachFrom, target, Mathf.SmoothStep(0, 1, attach)) : target;
+            transform.rotation = Quaternion.LookRotation(Vector3.forward);
+
+            if (arrived && depth <= 0 && attach >= 1 && hangX >= boat.HangMax - .01f)
+            {
+                climbing = true;
+                climbT = 0;
+                climbFrom = transform.position;
+                climbTo = boat.Landing;
+            }
         }
 
         void SetHeight(float height)
@@ -109,6 +206,12 @@ namespace LightEscape.Player
         void Update()
         {
             if (State == PlayerState.Dead || Time.deltaTime <= 0) return;
+            LeaveChapterItems();
+            if (boat)
+            {
+                UpdateHang(move.ReadValue<Vector2>().x, crouch.IsPressed(), jump.WasPressedThisFrame());
+                return;
+            }
             bool low = crouch.IsPressed();
             if (thawing)
             {
@@ -239,6 +342,17 @@ namespace LightEscape.Player
             if (Mathf.Abs(lateralError) > .00001f) transform.position -= side * lateralError;
             // Resolve landing and crossing into snow before detectors run in LateUpdate.
             if (low && !jumping) TryBury(x);
+            // 부두 끝에서 떨어지거나 뛰어내려 보트 옆면에 닿으면 매달린다.
+            if (!motor.isGrounded && vertical <= 0 &&
+                (State == PlayerState.Normal || State == PlayerState.Crouch))
+            {
+                var rail = Zone<MovingBoat>();
+                if (rail && rail.CanBoard)
+                {
+                    Hang(rail, transform.position.x - rail.transform.position.x, true);
+                    rail.Boarded(this);
+                }
+            }
         }
     }
 }

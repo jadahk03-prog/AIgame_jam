@@ -26,6 +26,11 @@ namespace LightEscape.UI
         Image toolIcon, spaceKey;
         float hintUntil;
         bool jumpHint;
+        LightEscape.Gimmicks.BreathMeter breath;
+        Image lungFill, lungTrack;
+        // 처음 보트에 매달렸을 때 / 처음 눈 더미에 들어갔을 때, 숙이기를 할 때까지 ↓를 보여준다.
+        bool boatTaught, snowTaught;
+        Image coldFace, coldTrack, coldTimer;
 
         void OnEnable() => GameEvents.OnHint += ShowHint;
         void OnDisable() => GameEvents.OnHint -= ShowHint;
@@ -82,6 +87,28 @@ namespace LightEscape.UI
             frost.rectTransform.offsetMin = frost.rectTransform.offsetMax = Vector2.zero;
             meat = ImageAt("Meat",IconFactory.Create(IconFactory.Symbol.Meat),46,normal);
             cover = ImageAt("Sheltered",IconFactory.Create(IconFactory.Symbol.Cover),42,safe);
+            // 눈 속 은신 남은 시간: 떠는 얼굴 + 줄어드는 원형 게이지 (숫자 없음)
+            var ringSprite = IconFactory.Create(IconFactory.Symbol.Ring);
+            coldTrack = ImageAt("Cold Track",ringSprite,78,new Color(0,0,0,.4f));
+            coldTimer = ImageAt("Cold Timer",ringSprite,78,safe);
+            coldTimer.type = Image.Type.Filled;
+            coldTimer.fillMethod = Image.FillMethod.Radial360;
+            coldTimer.fillOrigin = (int)Image.Origin360.Top;
+            coldTimer.fillClockwise = false;
+            coldFace = ImageAt("Cold Face",IconFactory.Create(IconFactory.Symbol.Cold),50,new Color(.82f,.93f,1));
+            coldTrack.enabled = coldTimer.enabled = coldFace.enabled = false;
+            // 숨 게이지: 머리 위의 폐 아이콘. 남은 숨만큼 아래에서부터 차 있다.
+            breath = player.GetComponent<LightEscape.Gimmicks.BreathMeter>();
+            if (breath)
+            {
+                var lungs = IconFactory.Create(IconFactory.Symbol.Lungs);
+                lungTrack = ImageAt("Lungs Track",lungs,64,new Color(0,0,0,.5f));
+                lungFill = ImageAt("Lungs",lungs,64,safe);
+                lungFill.type = Image.Type.Filled;
+                lungFill.fillMethod = Image.FillMethod.Vertical;
+                lungFill.fillOrigin = (int)Image.OriginVertical.Bottom;
+                lungTrack.enabled = lungFill.enabled = false;
+            }
             alertIcon = IconFactory.Create(IconFactory.Symbol.Alert);
             suspicionIcon = IconFactory.Create(IconFactory.Symbol.Ring);
             foreach (var dog in FindObjectsByType<PatrolDog>(FindObjectsSortMode.None))
@@ -126,18 +153,60 @@ namespace LightEscape.UI
             frost.color = new Color(.8f,.93f,1,buried ? .15f+.85f*player.Frost : 0);
             var above = player.transform.position + Vector3.up *
                 (player.State == PlayerState.Normal ? 2.4f : 1.55f);
+            if (player.Boat) above.y = player.Boat.transform.position.y + 2.4f;
+            // 폐 게이지: 잠수 중, 그리고 수면에서 숨을 다시 채우는 동안 머리 위에 보인다.
+            if (breath && lungFill)
+            {
+                float lungLeft = breath.Value / breath.Cells;
+                bool showLungs = player.State == PlayerState.Underwater ||
+                    (player.Boat && breath.Value < breath.Cells - .01f);
+                var head = player.transform.position + Vector3.up * 2.25f;
+                Mark(lungTrack,showLungs,head);
+                Mark(lungFill,showLungs,head);
+                lungFill.fillAmount = lungLeft;
+                // 숨이 얼마 안 남으면 경고색으로 깜빡이고, 잠수 중에는 살짝 들썩인다.
+                lungFill.color = lungLeft < .34f
+                    ? Color.Lerp(warning,safe,.5f + .5f * Mathf.Sin(Time.time * 12)) : safe;
+                float pulse = player.State == PlayerState.Underwater ? 1 + .06f * Mathf.Sin(Time.time * 7) : 1;
+                lungFill.rectTransform.localScale = lungTrack.rectTransform.localScale = Vector3.one * pulse;
+            }
+            // 첫 보트 / 첫 눈 더미: 숙일 때까지 ↓ 안내
+            if (player.State == PlayerState.Underwater) boatTaught = true;
+            if (buried) snowTaught = true;
+            bool teach = (!boatTaught && player.State == PlayerState.Hang) ||
+                (!snowTaught && player.State != PlayerState.Dead && player.Zone<LightEscape.Gimmicks.SnowDrift>());
+            if (teach)
+            {
+                hintUntil = Time.time + .25f;
+                jumpHint = false;
+                hint.rectTransform.localRotation = Quaternion.FromToRotation(Vector3.right,Vector2.down);
+            }
             bool showDrop = player.CanDropMeat && Time.time >= hintUntil;
             Mark(meat, player.Meat && !buried, above + (showDrop ? Vector3.left*.48f : Vector3.zero));
             Mark(dropMeat,showDrop,above + Vector3.right*.48f + Vector3.up*(.07f*Mathf.Sin(Time.time*6)));
             if (player.State == PlayerState.Dead) hintUntil = 0;
             bool showJump = jumpHint && Time.time < hintUntil;
-            Mark(hint,Time.time < hintUntil,above + Vector3.right);
+            Mark(hint,Time.time < hintUntil,above + Vector3.right +
+                (teach ? Vector3.down * (.08f * Mathf.Abs(Mathf.Sin(Time.time * 6))) : Vector3.zero));
             bool carrying = player.Cutters && !player.Cutters.IsCutting && !player.Cutters.Open;
             bool ready = carrying && player.Cutters.InReach;
             Mark(toolIcon,carrying,above + (ready ? Vector3.left : Vector3.zero));
             Mark(spaceKey,ready || showJump,above + Vector3.right*(showJump ? -.55f : .55f)
                 + Vector3.up*(.075f*Mathf.Sin(Time.time*8)));
-            Mark(cover,buried || player.State == PlayerState.Hide,above + (!buried && player.Meat ? Vector3.left*.75f : Vector3.zero));
+            Mark(cover,player.State == PlayerState.Hide,above + (player.Meat ? Vector3.left*.75f : Vector3.zero));
+            // 눈 속: 떠는 얼굴과 남은 은신 시간 링. 얼마 남지 않으면 경고색으로 깜빡이고 더 심하게 떤다.
+            float left = buried ? 1 - player.Frost : 0;
+            bool low = left < .3f;
+            var timerAt = above + Vector3.up * .25f;
+            var shake = Vector3.right * (Mathf.Sin(Time.time * (low ? 55 : 32)) * (low ? .05f : .025f));
+            Mark(coldTrack,buried,timerAt);
+            Mark(coldTimer,buried,timerAt);
+            Mark(coldFace,buried,timerAt + shake);
+            if (coldTimer)
+            {
+                coldTimer.fillAmount = left;
+                coldTimer.color = low ? Color.Lerp(warning,safe,.5f + .5f * Mathf.Sin(Time.time * 12)) : safe;
+            }
             foreach (var (dog,alert,suspicion,outline) in indicators)
             {
                 bool visible = dog && dog.Suspicion > 0;
@@ -151,13 +220,15 @@ namespace LightEscape.UI
 
         void Mark(Image image, bool visible, Vector3 point)
         {
+            // Play 중 스크립트가 다시 컴파일되면 새로 추가된 아이콘은 이전 HUD에 없을 수 있다.
+            if (!image) return;
             image.enabled = visible && view;
             if (image.enabled) image.rectTransform.position = view.WorldToScreenPoint(point);
         }
 
         void OnDestroy()
         {
-            foreach (var icon in new[] {eye, ring, frost?.sprite, meat?.sprite, cover?.sprite, alertIcon, suspicionIcon, hint?.sprite, toolIcon?.sprite, spaceKey?.sprite})
+            foreach (var icon in new[] {eye, ring, frost?.sprite, meat?.sprite, cover?.sprite, alertIcon, suspicionIcon, hint?.sprite, toolIcon?.sprite, spaceKey?.sprite, lungFill?.sprite, coldTimer?.sprite, coldFace?.sprite})
             {
                 if (!icon) continue;
                 Destroy(icon.texture);

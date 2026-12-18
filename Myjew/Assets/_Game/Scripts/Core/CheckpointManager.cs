@@ -16,6 +16,7 @@ namespace LightEscape.Core
         CharacterController motor;
         ScreenFade fade;
         bool restarting;
+        public Vector3 Spawn => spawn;
 
         void Awake()
         {
@@ -56,6 +57,7 @@ namespace LightEscape.Core
             motor.enabled = true;
             player.SetRailDirection(player.RailDirection);
             meter.Clear();
+            GameEvents.Respawn(player);
             yield return null;
 
             while (Time.unscaledTime - start < fadeSeconds * 2)

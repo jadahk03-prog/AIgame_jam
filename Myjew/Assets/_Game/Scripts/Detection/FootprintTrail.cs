@@ -55,7 +55,7 @@ namespace LightEscape.Detection
             var p = transform.position;
             bool dead = player.State == PlayerState.Dead;
             while (prints.Count > 0 && (dead || prints[0].expires <= Time.time)) Recycle();
-            if (dead || !motor.isGrounded || player.State == PlayerState.Buried ||
+            if (dead || player.Boat || !motor.isGrounded || player.State == PlayerState.Buried ||
                 Physics.CheckSphere(p + Vector3.up * .06f,.1f,1 << GameLayers.NoFootprint,
                     QueryTriggerInteraction.Collide))
             {

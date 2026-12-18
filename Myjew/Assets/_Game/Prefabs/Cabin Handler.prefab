@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!1 &2171656853197757303
+--- !u!1 &1039208356383280256
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -8,9 +8,9 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 7495001656653958914}
-  - component: {fileID: 7189633863838872644}
-  - component: {fileID: 6019396425401650820}
+  - component: {fileID: 7946025428353490221}
+  - component: {fileID: 1669304420412088879}
+  - component: {fileID: 7566846692242320513}
   m_Layer: 0
   m_Name: Uniform
   m_TagString: Untagged
@@ -18,13 +18,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &7495001656653958914
+--- !u!4 &7946025428353490221
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2171656853197757303}
+  m_GameObject: {fileID: 1039208356383280256}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 2.03, z: 0.04}
@@ -33,21 +33,21 @@ Transform:
   m_Children: []
   m_Father: {fileID: 3763705576856026093}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &7189633863838872644
+--- !u!33 &1669304420412088879
 MeshFilter:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2171656853197757303}
+  m_GameObject: {fileID: 1039208356383280256}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
---- !u!23 &6019396425401650820
+--- !u!23 &7566846692242320513
 MeshRenderer:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2171656853197757303}
+  m_GameObject: {fileID: 1039208356383280256}
   m_Enabled: 1
   m_CastShadows: 1
   m_ReceiveShadows: 1
@@ -297,6 +297,7 @@ MonoBehaviour:
   period: 10
   endPause: 1.9
   glowDiameter: 0
+  floorHeight: 0
   incidentBeam: {fileID: 1380029127562183662}
 --- !u!1 &5067918038111099706
 GameObject:
@@ -574,7 +575,7 @@ Transform:
   m_Children:
   - {fileID: 2472385582865862049}
   - {fileID: 8511496336158046771}
-  - {fileID: 7495001656653958914}
+  - {fileID: 7946025428353490221}
   - {fileID: 6038624362126542351}
   - {fileID: 4012898115153213852}
   m_Father: {fileID: 8957479709622663425}

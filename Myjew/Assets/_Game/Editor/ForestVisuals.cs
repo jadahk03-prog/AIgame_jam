@@ -52,9 +52,9 @@ namespace LightEscape.Editor
                     }
                     return true;
                 case VisualId.Coast:
-                    Block("Sea",new(5,.04f,30),new(60,.1f,48));
+                    // 바다 면은 바다 구간의 Sea Surface가 그린다. 얼음 조각만 수면(-4.8)에 띄운다.
                     for (int i=0;i<14;i++)
-                        Block("Ice",new((i*17)%31-9,.14f,7+i*1.2f),new(2+i%4,.05f,.35f));
+                        Block("Ice",new((i*17)%31-9,-.76f,7+i*1.2f),new(2+i%4,.05f,.35f));
                     return true;
                 case VisualId.ForestBackdrop:
                     ForestSilhouettes(visual);

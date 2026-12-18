@@ -22,6 +22,8 @@ namespace LightEscape.Core
                 case VisualId.MirrorStand:
                 case VisualId.Culvert:
                 case VisualId.Tree:
+                case VisualId.Boat:
+                case VisualId.IceFloe:
                 case VisualId.Wall: gameObject.layer = GameLayers.Occluder; break;
                 case VisualId.Rock:
                 case VisualId.FrozenPuddle: gameObject.layer = GameLayers.NoFootprint; break;
