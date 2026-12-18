@@ -103,6 +103,8 @@ namespace LightEscape.Editor
                 BuildPrison(actions, night);
                 BuildForest();
                 BuildSea();
+                ForestGroundPlacer.Place();
+                MainlandPlacer.Place();
             }
             else BuildTestRoom(actions, night);
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
