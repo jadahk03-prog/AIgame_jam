@@ -5,12 +5,15 @@ using UnityEngine;
 
 namespace LightEscape.Gimmicks
 {
+    // 철조망 절단: 절단기를 주워 철조망 앞에서 스페이스를 연타하면 게이지가 차고, 가득 차면 잘린다.
+    // 손을 멈추면 게이지가 천천히 줄어들고, 좌우로 움직이면 절단을 멈춘다.
     [RequireComponent(typeof(BoxCollider), typeof(VisualSlot))]
     public sealed class FenceExit : MonoBehaviour
     {
         [SerializeField] Transform cutters;
         [SerializeField] Light spark;
-        [SerializeField, Min(.1f)] float cutDuration = .42f;
+        [SerializeField, Min(1)] int pressesNeeded = 6;
+        [SerializeField] float decayPerSecond = .08f;
         [SerializeField] float pickupRadius = 1.05f;
         [SerializeField] float reach = 2.45f;
         [SerializeField] float noiseRadius = 8;
@@ -19,11 +22,12 @@ namespace LightEscape.Gimmicks
         Vector3 toolStart;
         Quaternion toolRotation;
         PlayerController holder;
-        float progress;
+        float progress, snip;
 
         public bool IsCutting { get; private set; }
         public bool Open { get; private set; }
-        public bool InReach => holder && !Open && !IsCutting &&
+        public float Progress => progress;
+        public bool InReach => holder && !Open &&
             Mathf.Abs(holder.transform.position.x - transform.position.x) <= reach;
 
         public void Configure(Light flash) => spark = flash;
@@ -45,7 +49,7 @@ namespace LightEscape.Gimmicks
         {
             if (!cutters) return;
             holder = null;
-            progress = 0;
+            progress = snip = 0;
             IsCutting = Open = false;
             mesh.localScale = Vector3.one;
             barrier.enabled = true;
@@ -63,29 +67,53 @@ namespace LightEscape.Gimmicks
             return true;
         }
 
+        // 첫 스페이스: 절단 자세를 잡고 한 번 자른다(쇳소리).
         public bool TryCut()
         {
-            if (!InReach) return false;
+            if (!InReach || IsCutting) return false;
             IsCutting = true;
             cutters.gameObject.SetActive(true);
             NoiseSystem.Emit(transform.position,noiseRadius);
+            Mash();
             return true;
+        }
+
+        public void Mash()
+        {
+            if (!IsCutting || Open) return;
+            progress = Mathf.Min(1,progress + 1f / pressesNeeded);
+            snip = 1;
+        }
+
+        public void StopCutting()
+        {
+            IsCutting = false;
+            spark.enabled = false;
+            cutters.gameObject.SetActive(false);
         }
 
         void Update()
         {
-            if (!IsCutting) return;
-            progress = Mathf.Min(1,progress + Time.deltaTime / cutDuration);
+            if (Open || !holder) return;
+            if (!IsCutting)
+            {
+                progress = Mathf.Max(0,progress - decayPerSecond * Time.deltaTime);
+                return;
+            }
+            if (progress < 1) progress = Mathf.Max(0,progress - decayPerSecond * Time.deltaTime);
+            snip = Mathf.MoveTowards(snip,0,Time.deltaTime * 7);
             var hand = holder.transform.position + new Vector3(.24f,.9f,-.33f);
             var contact = transform.position + new Vector3(-.12f,1.12f,-.38f);
-            cutters.position = Vector3.Lerp(hand,contact,Mathf.SmoothStep(0,1,progress/.35f));
-            cutters.rotation = Quaternion.Euler(0,0,Mathf.Lerp(-55,-105,progress));
-            spark.enabled = progress > .25f && progress < .64f;
-            float drop = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.4f,1,progress));
+            cutters.position = Vector3.Lerp(hand,contact,.75f + .25f * snip);
+            // 누를 때마다 날을 오므린다.
+            cutters.rotation = Quaternion.Euler(0,0,Mathf.Lerp(-55,-105,snip));
+            spark.enabled = snip > .5f;
+            float drop = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.55f,1,progress));
             mesh.localScale = new Vector3(1,1-.985f*drop,1);
             if (progress < 1) return;
             barrier.enabled = false;
             cutters.gameObject.SetActive(false);
+            spark.enabled = false;
             IsCutting = false;
             Open = true;
         }

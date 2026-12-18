@@ -7,6 +7,7 @@ namespace LightEscape.UI
     public sealed class ScreenFade : MonoBehaviour
     {
         Image overlay;
+        Color tint = Color.white;
 
         void Awake()
         {
@@ -15,7 +16,10 @@ namespace LightEscape.UI
             SetOpacity(0);
         }
 
+        // 잡힘은 하얀 번짐, 엔딩은 검은 암전.
+        public void SetColor(Color color) => tint = color;
+
         public void SetOpacity(float alpha) =>
-            overlay.color = new Color(1, 1, 1, Mathf.Clamp01(alpha));
+            overlay.color = new Color(tint.r, tint.g, tint.b, Mathf.Clamp01(alpha));
     }
 }

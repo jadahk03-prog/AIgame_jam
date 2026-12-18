@@ -26,10 +26,11 @@ namespace LightEscape.Editor
             var lamp = new GameObject("Prison Searchlight").AddComponent<Light>();
             ConfigureLights(moon,lamp);
             lamp.range = 70;
-            lamp.spotAngle = 40;
-            lamp.innerSpotAngle = 35;
+            lamp.spotAngle = 27;
+            lamp.innerSpotAngle = 23;
             var tower = lamp.gameObject.AddComponent<SearchLight>();
-            tower.ConfigureTower(Beam(lamp,5));
+            tower.ConfigureTower(Beam(lamp,3.4f));
+            tower.MakeStrict();
             SavePrefab(lamp.gameObject,new(117,9,30));
 
             var floor = new GameObject("Cell Floor");
@@ -236,8 +237,10 @@ namespace LightEscape.Editor
             lamp.shadows = LightShadows.Soft;
             lamp.shadowBias = .03f;
             lamp.shadowNormalBias = .1f;
-            lamp.gameObject.AddComponent<SearchLight>().ConfigureTower(Beam(lamp,3),16,8);
+            var fenceLight = lamp.gameObject.AddComponent<SearchLight>();
+            fenceLight.ConfigureTower(Beam(lamp,3),16,8);
             SavePrefab(lamp.gameObject,new(FenceX,9,30));
+            BuildEscapeSquad(fenceLight);
 
             var tool = new GameObject("Bolt Cutters");
             AttachVisual(tool,VisualId.BoltCutters);
@@ -253,6 +256,54 @@ namespace LightEscape.Editor
             SavePrefab(gate,new(FenceX,0,0));
             exit.Link(tool.transform);
             PrefabUtility.RecordPrefabInstancePropertyModifications(exit);
+        }
+
+        // 탈옥 직후: 사이렌 → 경비대 3명이 손전등을 들고 숲 쪽으로 달려 나온다(숲 초입 눈 더미에 숨어서 피함).
+        static void BuildEscapeSquad(SearchLight fenceLight)
+        {
+            var root = new GameObject("Escape Squad");
+            var guards = new Transform[3];
+            var beams = new Light[3];
+            for (int i = 0; i < guards.Length; i++)
+            {
+                var guard = new GameObject("Squad Guard " + (i + 1));
+                guard.transform.SetParent(root.transform,false);
+                guard.transform.localPosition = new Vector3(150 - i * 2.4f,0,8);
+                guard.transform.forward = Vector3.right;
+                AttachVisual(guard,VisualId.Guard);
+                guards[i] = guard.transform;
+                var beam = new GameObject("Squad Flashlight " + (i + 1)).AddComponent<Light>();
+                beam.transform.SetParent(root.transform,false);
+                beam.type = LightType.Spot;
+                beam.range = 40;
+                beam.spotAngle = 8;
+                beam.innerSpotAngle = 6;
+                beam.color = MaterialFactory.Tint("FFE7A6");
+                beam.intensity = 1650;
+                beam.shadows = LightShadows.Soft;
+                beam.gameObject.AddComponent<SearchLight>().ConfigureFlashlight();
+                beams[i] = beam;
+            }
+            var sirens = new Light[2];
+            var spots = new[] { new Vector3(FenceX,7,28), new Vector3(FenceX - 22,6,14) };
+            for (int i = 0; i < sirens.Length; i++)
+            {
+                var siren = new GameObject("Prison Siren " + (i + 1)).AddComponent<Light>();
+                siren.transform.SetParent(root.transform,false);
+                siren.transform.localPosition = spots[i];
+                siren.type = LightType.Point;
+                siren.color = MaterialFactory.Tint("E07A5F");
+                siren.range = 30;
+                siren.intensity = 0;
+                siren.enabled = false;
+                sirens[i] = siren;
+            }
+            var squad = root.AddComponent<EscapeSquad>();
+            squad.Configure(guards,beams,sirens,null);
+            SavePrefab(root,Vector3.zero);
+            // 장면 안의 감시탑 조명 참조는 프리팹 저장 뒤에 인스턴스에 연결한다.
+            squad.Configure(guards,beams,sirens,fenceLight);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(squad);
         }
 
         static void Hint(string name, float x, Vector2 direction)

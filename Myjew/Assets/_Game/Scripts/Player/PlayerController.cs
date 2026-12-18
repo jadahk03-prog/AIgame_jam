@@ -4,14 +4,14 @@ using LightEscape.Gimmicks;
 
 namespace LightEscape.Player
 {
-    public enum PlayerState { Normal, Crouch, Hide, Buried, Crawl, Hang, Underwater, Dead }
+    public enum PlayerState { Normal, Crouch, Hide, Buried, Crawl, Hang, Underwater, Dead, Climb, Rope }
 
     [RequireComponent(typeof(CharacterController), typeof(PlayerInput))]
     public sealed class PlayerController : MonoBehaviour
     {
         [SerializeField] float speed = 4.8f, crouchSpeed = 2.9f;
-        [SerializeField] float jumpHeight = 1.2f, gravity = -25f;
-        [SerializeField] float coyoteTime = .1f, jumpBuffer = .1f;
+        [SerializeField] float gravity = -25f;
+        [SerializeField] float coyoteTime = .1f;
         [SerializeField] float standingHeight = 1.8f, crouchHeight = .9f;
 
         public PlayerState State { get; private set; }
@@ -24,13 +24,15 @@ namespace LightEscape.Player
         public bool SnowProtected => State == PlayerState.Buried;
         public float BuriedSeconds => State == PlayerState.Buried ? Time.time - (buriedUntil - burialDuration) : 0;
         public bool CanDropMeat => Meat && motor.isGrounded &&
-            (State == PlayerState.Normal || State == PlayerState.Crouch) &&
-            !Zone<HideSpot>() && !Zone<SnowDrift>();
+            (State == PlayerState.Normal || State == PlayerState.Crouch);
+        static bool DropPressed() =>
+            (Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame) ||
+            (Gamepad.current != null && Gamepad.current.buttonWest.wasPressedThisFrame);
         bool releasedCover;
         readonly Collider[] zones = new Collider[12];
 
         // 챕터 시작 x (숲, 바다, 도시). 새 챕터에 들어서면 이전 챕터의 물품을 내려놓는다.
-        [SerializeField] float[] chapterStarts = { 174, 366, 512 };
+        [SerializeField] float[] chapterStarts = { 174, 316, 462 };
         int chapter;
 
         // 바다: 보트 사다리 매달리기 / 잠수
@@ -41,6 +43,15 @@ namespace LightEscape.Player
         Vector3 attachFrom, climbFrom, climbTo;
         bool diveLocked, climbing;
         public MovingBoat Boat => boat;
+
+        // 도시: 사다리 오르기 / 줄 매달려 건너기
+        Ladder ladder;
+        Rope rope;
+        float ropeX, stepT;
+        Vector3 stepFrom, stepTo;
+        bool stepping;
+        public bool OnLadder => ladder;
+        public bool OnRope => rope;
         public float HangX => hangX;
 
         public T Zone<T>() where T : Component
@@ -57,7 +68,7 @@ namespace LightEscape.Player
         readonly Collider[] clearance = new Collider[2];
         InputAction move, jump, crouch;
         Vector3 origin;
-        float vertical, groundedUntil = -1, jumpUntil = -1;
+        float vertical, groundedUntil = -1;
 
         void Start()
         {
@@ -85,12 +96,16 @@ namespace LightEscape.Player
             Cutters = null;
             releasedCover = false;
             thawing = false;
+            climbing = stepping = false;
+            if (ladder || rope) motor.enabled = true;
+            ladder = null;
+            rope = null;
             climbing = false;
             // 재시작 중 보트가 Hang()으로 다시 붙여 두었으면 매달린 상태로 깨어난다.
             if (dead) boat = null;
             State = dead ? PlayerState.Dead : boat ? PlayerState.Hang : PlayerState.Normal;
             vertical = 0;
-            groundedUntil = jumpUntil = -1;
+            groundedUntil = -1;
             if (!dead && motor && !boat) SetHeight(standingHeight);
         }
 
@@ -102,7 +117,7 @@ namespace LightEscape.Player
             diveLocked = climbing = false;
             if (State != PlayerState.Dead) State = PlayerState.Hang;
             vertical = 0;
-            groundedUntil = jumpUntil = -1;
+            groundedUntil = -1;
             SetHeight(standingHeight);
             motor.enabled = false;
             attachFrom = transform.position;
@@ -199,8 +214,98 @@ namespace LightEscape.Player
             burialDuration = snow.Duration;
             buriedUntil = Time.time + burialDuration;
             entryDirection = Mathf.Abs(x) > .01f ? Mathf.Sign(x) : 0;
-            jumpUntil = -1;
             return true;
+        }
+
+        // 사다리 아래에서 ↑, 또는 옥상 끝에서 줄 쪽으로 걸어가면 붙잡는다.
+        bool TryGrab(float x)
+        {
+            if (!motor.isGrounded || (State != PlayerState.Normal && State != PlayerState.Crouch)) return false;
+            var steps = Zone<Ladder>();
+            if (steps && jump.IsPressed())
+            {
+                ladder = steps;
+                State = PlayerState.Climb;
+                SetHeight(standingHeight);
+                motor.enabled = false;
+                vertical = 0;
+                transform.position = new Vector3(steps.X, Mathf.Max(transform.position.y, steps.Bottom), transform.position.z);
+                transform.rotation = Quaternion.LookRotation(Vector3.forward);
+                return true;
+            }
+            var line = Zone<Rope>();
+            if (!line) return false;
+            float px = transform.position.x;
+            bool fromStart = px <= line.StartX + .05f && x > .3f;
+            bool fromEnd = px >= line.EndX - .05f && x < -.3f;
+            if (!fromStart && !fromEnd) return false;
+            rope = line;
+            ropeX = fromStart ? line.StartX + .3f : line.EndX - .3f;
+            State = PlayerState.Rope;
+            SetHeight(crouchHeight);
+            motor.enabled = false;
+            vertical = 0;
+            return true;
+        }
+
+        void UpdateLadder()
+        {
+            float dir = (jump.IsPressed() ? 1 : 0) - (crouch.IsPressed() ? 1 : 0);
+            var p = transform.position;
+            p.y = Mathf.Min(ladder.Top, p.y + dir * ladder.ClimbSpeed * Time.deltaTime);
+            transform.position = p;
+            transform.rotation = Quaternion.LookRotation(Vector3.forward);
+            if (p.y >= ladder.Top - .001f)
+            {
+                // 꼭대기: 옥상으로 한 번에 올라선다.
+                StartStep(ladder.Landing);
+                ladder = null;
+            }
+            else if (p.y <= ladder.Bottom + .001f && dir < 0)
+            {
+                ladder = null;
+                motor.enabled = true;
+                State = PlayerState.Normal;
+            }
+        }
+
+        void UpdateRope(float x)
+        {
+            ropeX += x * rope.HandSpeed * Time.deltaTime;
+            transform.position = new Vector3(ropeX, rope.BodyY + Mathf.Abs(Mathf.Sin(ropeX * 2.4f)) * .06f, transform.position.z);
+            if (Mathf.Abs(x) > .01f) transform.rotation = Quaternion.LookRotation(Vector3.right * Mathf.Sign(x));
+            if (ropeX >= rope.EndX)
+            {
+                StartStep(new Vector3(rope.EndX + .5f, rope.FloorY + .03f, transform.position.z));
+                rope = null;
+            }
+            else if (ropeX <= rope.StartX)
+            {
+                StartStep(new Vector3(rope.StartX - .5f, rope.FloorY + .03f, transform.position.z));
+                rope = null;
+            }
+        }
+
+        void StartStep(Vector3 to)
+        {
+            stepping = true;
+            stepT = 0;
+            stepFrom = transform.position;
+            stepTo = to;
+        }
+
+        void UpdateStep()
+        {
+            stepT = Mathf.MoveTowards(stepT, 1, Time.deltaTime / .45f);
+            float s = Mathf.SmoothStep(0, 1, stepT);
+            transform.position = Vector3.Lerp(stepFrom, stepTo, s) + Vector3.up * (Mathf.Sin(s * Mathf.PI) * .35f);
+            if (stepT < 1) return;
+            stepping = false;
+            motor.enabled = true;
+            State = PlayerState.Normal;
+            SetHeight(standingHeight);
+            vertical = -2;
+            transform.rotation = Quaternion.LookRotation(RailDirection);
         }
 
         void Update()
@@ -212,6 +317,22 @@ namespace LightEscape.Player
                 UpdateHang(move.ReadValue<Vector2>().x, crouch.IsPressed(), jump.WasPressedThisFrame());
                 return;
             }
+            if (stepping)
+            {
+                UpdateStep();
+                return;
+            }
+            if (ladder)
+            {
+                UpdateLadder();
+                return;
+            }
+            if (rope)
+            {
+                UpdateRope(move.ReadValue<Vector2>().x);
+                return;
+            }
+            if (TryGrab(move.ReadValue<Vector2>().x)) return;
             bool low = crouch.IsPressed();
             if (thawing)
             {
@@ -226,10 +347,18 @@ namespace LightEscape.Player
                 var fence = Zone<FenceExit>();
                 if (fence && fence.TryCollect(this)) Cutters = fence;
             }
-            if (Cutters && (Cutters.IsCutting || (jumping && motor.isGrounded && Cutters.TryCut())))
+            // 철조망 절단: 스페이스를 연타해 게이지를 채운다. 좌우로 움직이면 멈춘다(게이지는 천천히 줄어든다).
+            if (Cutters && Cutters.IsCutting)
             {
-                // 절단 입력이 점프 버퍼에 남지 않게 한다. 빛 판정은 계속 진행된다.
-                jumpUntil = -1;
+                if (Mathf.Abs(move.ReadValue<Vector2>().x) > .5f) Cutters.StopCutting();
+                else
+                {
+                    if (jumping) Cutters.Mash();
+                    return;
+                }
+            }
+            else if (Cutters && jumping && motor.isGrounded && Cutters.TryCut())
+            {
                 return;
             }
             if (State == PlayerState.Crawl && !Zone<Culvert>()) State = PlayerState.Crouch;
@@ -242,7 +371,6 @@ namespace LightEscape.Player
             {
                 low = true;
                 jumping = false;
-                jumpUntil = -1;
             }
             bool moving = Mathf.Abs(x) > .01f;
             if (!low) releasedCover = false;
@@ -282,6 +410,12 @@ namespace LightEscape.Player
                 Meat = item;
                 item.Take();
             }
+            // 고기 던지기: F(게임패드 왼쪽 버튼). 진행 방향의 반대쪽(뒤)으로 던진다.
+            if (!collected && DropPressed() && CanDropMeat)
+            {
+                Meat.Throw(this);
+                Meat = null;
+            }
             if (motor.isGrounded && State != PlayerState.Crawl)
             {
                 var spot = Zone<HideSpot>();
@@ -291,11 +425,6 @@ namespace LightEscape.Player
                     SetHeight(crouchHeight);
                     State = PlayerState.Hide;
                     return;
-                }
-                if (!collected && crouch.WasPressedThisFrame() && CanDropMeat)
-                {
-                    Meat.Throw(this);
-                    Meat = null;
                 }
             }
             if (low && State == PlayerState.Normal)
@@ -318,12 +447,7 @@ namespace LightEscape.Player
                 groundedUntil = now + coyoteTime;
                 vertical = -2;
             }
-            if (jumping) jumpUntil = now + jumpBuffer;
-            if (State == PlayerState.Normal && now <= groundedUntil && now <= jumpUntil)
-            {
-                vertical = Mathf.Sqrt(-2 * gravity * jumpHeight);
-                jumpUntil = groundedUntil = -1;
-            }
+            // 점프는 없앴다(사용자 요청). 스페이스는 철조망 절단과 보트 매달리기에서만 쓴다.
 
             float dt = Time.deltaTime;
             float rate = State == PlayerState.Crouch ? crouchSpeed : speed;
@@ -333,6 +457,16 @@ namespace LightEscape.Player
                 step = box.Resolve(transform.position.x, step,
                     motor.isGrounded && State == PlayerState.Normal && vertical <= 0);
             var delta = RailDirection * step + Vector3.up * ((vertical + gravity * dt / 2) * dt);
+            // 경사면(해안 비탈, 계단): 이동을 면을 따라 기울여, 내리막·오르막에서도 평지와 같은 빠르기로 걷는다.
+            if (motor.isGrounded && vertical <= 0 && Mathf.Abs(step) > 0 &&
+                Physics.Raycast(transform.position + Vector3.up * .3f, Vector3.down, out var floor, .9f,
+                    ~(1 << LightEscape.Core.GameLayers.Player), QueryTriggerInteraction.Ignore) &&
+                floor.normal.y < .999f && floor.normal.y > .5f)
+            {
+                var along = Vector3.ProjectOnPlane(RailDirection * step, floor.normal);
+                float flat = new Vector2(along.x, along.z).magnitude;
+                if (flat > 1e-5f) delta = along * (Mathf.Abs(step) / flat) + Vector3.down * .02f;
+            }
             vertical += gravity * dt;
             var flags = motor.Move(delta);
             if ((flags & CollisionFlags.Above) != 0) vertical = Mathf.Min(vertical, 0);

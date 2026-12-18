@@ -12,8 +12,8 @@ namespace LightEscape.Detection
         public static void Register(IDetector detector) => detectors.Add(detector);
         public static void Unregister(IDetector detector) => detectors.Remove(detector);
 
-        [SerializeField, Min(.01f)] float fullExposureSeconds = .6f;
-        [SerializeField, Min(0)] float decayPerSecond = .5f;
+        [SerializeField, Min(.01f)] float fullExposureSeconds = .42f;
+        [SerializeField, Min(0)] float decayPerSecond = .3f;
         public float Value { get; private set; }
         public bool IsExposed { get; private set; }
         PlayerController player;

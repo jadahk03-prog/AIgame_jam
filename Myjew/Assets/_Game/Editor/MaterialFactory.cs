@@ -16,7 +16,7 @@ namespace LightEscape.Editor
             ("Dog","3A3F47"), ("Light","FFE7A6"), ("Sea","0A2131"),
             ("Warning","E07A5F"), ("Icon","E6DCC0"), ("Flake","FFFFFF"),
             ("Ice","7096A9"), ("Meat","913D38"), ("TargetGold","CFA96B"), ("Glow","FFD58A"),
-            ("Raft","4F5557")
+            ("Raft","4F5557"), ("Asphalt","262B31"), ("SirenRed","B8463E"), ("SirenBlue","4361B8")
         };
 
         internal static Color Tint(string hex)
@@ -61,11 +61,11 @@ namespace LightEscape.Editor
                 mat.renderQueue = (int)(sea ? RenderQueue.Transparent : RenderQueue.Geometry);
                 if (sea) mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
                 else mat.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
-                if (name == "Flake" || name == "TargetGold" || name == "Glow")
+                if (name == "Flake" || name == "TargetGold" || name == "Glow" || name.StartsWith("Siren"))
                 {
                     mat.EnableKeyword("_EMISSION");
                     mat.SetColor("_EmissionColor", name == "Flake" ? Color.white :
-                        name == "Glow" ? color * 1.4f : color * .32f);
+                        name == "Glow" ? color * 1.4f : name.StartsWith("Siren") ? color * 2.2f : color * .32f);
                 }
                 EditorUtility.SetDirty(mat);
             }

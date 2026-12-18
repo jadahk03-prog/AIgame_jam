@@ -22,12 +22,17 @@ namespace LightEscape.UI
         Sprite alertIcon, suspicionIcon;
         Camera view;
         Image frost, meat, cover;
-        Image hint, dropMeat;
+        Image hint, dropMeat, dropKey;
         Image toolIcon, spaceKey;
+        Image cutTrack, cutFill;
         float hintUntil;
         bool jumpHint;
         LightEscape.Gimmicks.BreathMeter breath;
         Image lungFill, lungTrack;
+        readonly System.Collections.Generic.List<(CitizenWalker citizen, Image alert, Image fill, Image outline)> citizenMarks = new();
+        readonly System.Collections.Generic.List<(PoliceSearcher police, Image alert)> policeMarks = new();
+        Image siren;
+        float sirenLevel;
         // 처음 보트에 매달렸을 때 / 처음 눈 더미에 들어갔을 때, 숙이기를 할 때까지 ↓를 보여준다.
         bool boatTaught, snowTaught;
         Image coldFace, coldTrack, coldTimer;
@@ -38,7 +43,8 @@ namespace LightEscape.UI
         void ShowHint(Vector2 direction)
         {
             hintUntil = Time.time + 1.5f;
-            jumpHint = direction == Vector2.up;
+            // 점프가 없어졌으므로 ↑ 안내(사다리)에도 스페이스 키는 함께 띄우지 않는다.
+            jumpHint = false;
             hint.rectTransform.localRotation = Quaternion.FromToRotation(Vector3.right, direction);
         }
 
@@ -75,13 +81,24 @@ namespace LightEscape.UI
             view = Camera.main;
             hint = ImageAt("Direction",IconFactory.Create(IconFactory.Symbol.Arrow),60,normal);
             hint.enabled = false;
-            dropMeat = ImageAt("Drop Meat",hint.sprite,48,normal);
-            dropMeat.rectTransform.localRotation = Quaternion.Euler(0,0,-90);
+            // 고기 던지기(F): 고기가 위로 휘어 뒤쪽으로 날아가는 그림
+            dropMeat = ImageAt("Drop Meat",IconFactory.Create(IconFactory.Symbol.MeatToss),64,normal);
+            // 던지는 키(F) 키캡 그림
+            dropKey = ImageAt("Drop Key",IconFactory.Create(IconFactory.Symbol.KeyF),52,safe);
+            dropKey.enabled = false;
             dropMeat.enabled = false;
             toolIcon = ImageAt("Cutters",IconFactory.Create(IconFactory.Symbol.Cutters),55,normal);
             spaceKey = ImageAt("Cut",IconFactory.Create(IconFactory.Symbol.Spacebar),64,safe);
             spaceKey.rectTransform.sizeDelta = new Vector2(118,64);
             toolIcon.enabled = spaceKey.enabled = false;
+            // 철조망 절단 게이지: 스페이스 키를 감싸는 원이 연타할수록 찬다.
+            var cutRing = IconFactory.Create(IconFactory.Symbol.Ring);
+            cutTrack = ImageAt("Cut Track",cutRing,132,new Color(0,0,0,.45f));
+            cutFill = ImageAt("Cut Progress",cutRing,132,safe);
+            cutFill.type = Image.Type.Filled;
+            cutFill.fillMethod = Image.FillMethod.Radial360;
+            cutFill.fillOrigin = (int)Image.Origin360.Top;
+            cutTrack.enabled = cutFill.enabled = false;
             frost = ImageAt("Frost",IconFactory.Create(IconFactory.Symbol.Frost),0,Color.clear);
             frost.rectTransform.anchorMin = Vector2.zero;
             frost.rectTransform.offsetMin = frost.rectTransform.offsetMax = Vector2.zero;
@@ -122,6 +139,23 @@ namespace LightEscape.UI
                 suspicion.fillAmount = 0;
                 indicators.Add((dog,alert,suspicion,outline));
             }
+            foreach (var citizen in FindObjectsByType<CitizenWalker>(FindObjectsSortMode.None))
+            {
+                var outline = ImageAt("Citizen Outline",suspicionIcon,50,new Color(0,0,0,.38f));
+                var alert = ImageAt("Citizen Alert",alertIcon,50,normal);
+                var fill = ImageAt("Citizen Notice",suspicionIcon,50,normal);
+                fill.type = Image.Type.Filled;
+                fill.fillMethod = Image.FillMethod.Radial360;
+                fill.fillOrigin = (int)Image.Origin360.Top;
+                fill.fillAmount = 0;
+                citizenMarks.Add((citizen,alert,fill,outline));
+            }
+            foreach (var police in FindObjectsByType<PoliceSearcher>(FindObjectsSortMode.None))
+                policeMarks.Add((police,ImageAt("Police Alert",alertIcon,60,warning)));
+            // 수색 중 화면 가장자리 비네트 (서리와 같은 가장자리 모양)
+            siren = ImageAt("Siren",frost.sprite,0,Color.clear);
+            siren.rectTransform.anchorMin = Vector2.zero;
+            siren.rectTransform.offsetMin = siren.rectTransform.offsetMax = Vector2.zero;
             eye = IconFactory.Create(false);
             ring = IconFactory.Create(true);
             eyeImage = ImageAt("Eye", eye, 90, safe);
@@ -154,6 +188,8 @@ namespace LightEscape.UI
             var above = player.transform.position + Vector3.up *
                 (player.State == PlayerState.Normal ? 2.4f : 1.55f);
             if (player.Boat) above.y = player.Boat.transform.position.y + 2.4f;
+            // 모퉁이를 돌아도 아이콘이 화면 오른쪽에 붙도록 카메라 기준 오른쪽을 쓴다.
+            var side = view ? view.transform.right : Vector3.right;
             // 폐 게이지: 잠수 중, 그리고 수면에서 숨을 다시 채우는 동안 머리 위에 보인다.
             if (breath && lungFill)
             {
@@ -182,23 +218,38 @@ namespace LightEscape.UI
                 hint.rectTransform.localRotation = Quaternion.FromToRotation(Vector3.right,Vector2.down);
             }
             bool showDrop = player.CanDropMeat && Time.time >= hintUntil;
-            Mark(meat, player.Meat && !buried, above + (showDrop ? Vector3.left*.48f : Vector3.zero));
-            Mark(dropMeat,showDrop,above + Vector3.right*.48f + Vector3.up*(.07f*Mathf.Sin(Time.time*6)));
+            Mark(meat, player.Meat && !buried, above + (showDrop ? -side*.48f : Vector3.zero));
+            // 화살표가 항상 진행 방향의 반대쪽(뒤)을 가리키도록 좌우를 뒤집는다.
+            float facing = Vector3.Dot(player.transform.forward,side) >= 0 ? 1 : -1;
+            dropMeat.rectTransform.localScale = new Vector3(facing,1,1) * (1 + .08f * Mathf.Sin(Time.time * 6));
+            Mark(dropMeat,showDrop,above + side*.35f + Vector3.up*.1f);
+            Mark(dropKey,showDrop,above + side*1.05f + Vector3.up*(.1f + .05f*Mathf.Abs(Mathf.Sin(Time.time*6))));
             if (player.State == PlayerState.Dead) hintUntil = 0;
             bool showJump = jumpHint && Time.time < hintUntil;
-            Mark(hint,Time.time < hintUntil,above + Vector3.right +
+            Mark(hint,Time.time < hintUntil,above + side +
                 (teach ? Vector3.down * (.08f * Mathf.Abs(Mathf.Sin(Time.time * 6))) : Vector3.zero));
             bool carrying = player.Cutters && !player.Cutters.IsCutting && !player.Cutters.Open;
             bool ready = carrying && player.Cutters.InReach;
-            Mark(toolIcon,carrying,above + (ready ? Vector3.left : Vector3.zero));
-            Mark(spaceKey,ready || showJump,above + Vector3.right*(showJump ? -.55f : .55f)
+            bool cutting = player.Cutters && player.Cutters.IsCutting;
+            var cutAt = above + Vector3.up * .25f;
+            Mark(cutTrack,cutting,cutAt);
+            Mark(cutFill,cutting,cutAt);
+            if (cutting)
+            {
+                cutFill.fillAmount = player.Cutters.Progress;
+                Mark(spaceKey,true,cutAt);
+                spaceKey.rectTransform.localScale = Vector3.one * (.75f + .1f * Mathf.Abs(Mathf.Sin(Time.time * 14)));
+            }
+            else if (spaceKey) spaceKey.rectTransform.localScale = Vector3.one;
+            Mark(toolIcon,carrying,above + (ready ? -side : Vector3.zero));
+            if (!cutting) Mark(spaceKey,ready || showJump,above + side*(showJump ? -.55f : .55f)
                 + Vector3.up*(.075f*Mathf.Sin(Time.time*8)));
-            Mark(cover,player.State == PlayerState.Hide,above + (player.Meat ? Vector3.left*.75f : Vector3.zero));
+            Mark(cover,player.State == PlayerState.Hide,above + (player.Meat ? -side*.75f : Vector3.zero));
             // 눈 속: 떠는 얼굴과 남은 은신 시간 링. 얼마 남지 않으면 경고색으로 깜빡이고 더 심하게 떤다.
             float left = buried ? 1 - player.Frost : 0;
             bool low = left < .3f;
             var timerAt = above + Vector3.up * .25f;
-            var shake = Vector3.right * (Mathf.Sin(Time.time * (low ? 55 : 32)) * (low ? .05f : .025f));
+            var shake = side * (Mathf.Sin(Time.time * (low ? 55 : 32)) * (low ? .05f : .025f));
             Mark(coldTrack,buried,timerAt);
             Mark(coldTimer,buried,timerAt);
             Mark(coldFace,buried,timerAt + shake);
@@ -216,6 +267,39 @@ namespace LightEscape.UI
                 Mark(suspicion,visible,position);
                 suspicion.fillAmount = Mathf.MoveTowards(suspicion.fillAmount,visible ? dog.Suspicion : 0,Time.deltaTime*4);
             }
+            // 시민: 신고 게이지(머리 위 원형 + 느낌표). 가득 차서 전화하는 동안은 경고색으로 깜빡인다.
+            foreach (var (citizen,alert,fill,outline) in citizenMarks)
+            {
+                bool visible = citizen && citizen.Notice > .01f;
+                var position = citizen ? citizen.transform.position + Vector3.up * 2.35f : Vector3.zero;
+                Mark(alert,visible,position);
+                Mark(outline,visible,position);
+                Mark(fill,visible,position);
+                if (!citizen) continue;
+                fill.fillAmount = citizen.Notice;
+                var tint = citizen.Reporting ? Color.Lerp(warning,safe,.5f+.5f*Mathf.Sin(Time.time*14)) : normal;
+                fill.color = alert.color = tint;
+            }
+            // 경찰: 출동·수색 중에는 머리 위 느낌표, 화면 가장자리에 빨강/파랑 비네트.
+            bool searching = false;
+            foreach (var (police,alert) in policeMarks)
+            {
+                bool alarmed = police && police.Alarmed;
+                searching |= alarmed;
+                Mark(alert,alarmed,police ? police.transform.position + Vector3.up * 2.5f : Vector3.zero);
+            }
+            // 탈옥 경보: 감옥 사이렌 동안에는 붉은빛만 깜빡인다.
+            bool prisonAlarm = LightEscape.Enemies.EscapeSquad.Alarmed;
+            searching |= prisonAlarm;
+            if (siren)
+            {
+                sirenLevel = Mathf.MoveTowards(sirenLevel,searching ? 1 : 0,Time.deltaTime * 2);
+                bool redPhase = Mathf.Repeat(Time.time,.64f) < .32f;
+                var tone = redPhase ? new Color(.88f,.3f,.27f) : new Color(.3f,.45f,.95f);
+                if (prisonAlarm) tone = new Color(.88f,.3f,.27f,0) * (redPhase ? 1 : .45f);
+                tone.a = sirenLevel * .22f;
+                siren.color = tone;
+            }
         }
 
         void Mark(Image image, bool visible, Vector3 point)
@@ -228,7 +312,7 @@ namespace LightEscape.UI
 
         void OnDestroy()
         {
-            foreach (var icon in new[] {eye, ring, frost?.sprite, meat?.sprite, cover?.sprite, alertIcon, suspicionIcon, hint?.sprite, toolIcon?.sprite, spaceKey?.sprite, lungFill?.sprite, coldTimer?.sprite, coldFace?.sprite})
+            foreach (var icon in new[] {eye, ring, frost?.sprite, meat?.sprite, cover?.sprite, alertIcon, suspicionIcon, hint?.sprite, toolIcon?.sprite, spaceKey?.sprite, dropMeat?.sprite, dropKey?.sprite, cutFill?.sprite, lungFill?.sprite, coldTimer?.sprite, coldFace?.sprite})
             {
                 if (!icon) continue;
                 Destroy(icon.texture);

@@ -26,9 +26,10 @@ namespace LightEscape.Detection
         void Update()
         {
             var p = transform.position;
-            float moved = Mathf.Abs(p.x - last.x);
+            float moved = new Vector2(p.x - last.x, p.z - last.z).magnitude;
             last = p;
-            if (player.State == PlayerState.Dead || player.SnowProtected || player.Boat)
+            if (player.State == PlayerState.Dead || player.SnowProtected || player.Boat ||
+                player.State == PlayerState.Climb || player.State == PlayerState.Rope)
             {
                 airborne = false;
                 standingOn = null;

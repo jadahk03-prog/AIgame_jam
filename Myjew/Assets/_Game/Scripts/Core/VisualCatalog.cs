@@ -11,7 +11,11 @@ namespace LightEscape.Core
         IceFloe, Building, Car, Dumpster, Lamp, SnowFloor, Backdrop, FrozenPuddle, MetalCan, Meat,
         LaundryCart, MirrorStand, Marker, Culvert, Watchtower, CellBlock, PrisonSkyline, Hillside,
         CuttableFence, BoltCutters, ForestBackdrop, HuntingCabin, Coast,
-        SeaBackdrop, Pier, Quay, SeaSurface
+        SeaBackdrop, Pier, Quay, SeaSurface,
+        BusStop, CityBackdrop, ClearedPath, Doorway, CityGround, CargoCrate, PhoneCitizen,
+        Bench, Laundry, Helicopter, FireLadder, Rope, Stairway, Rooftop, ResidentWindow,
+        Kiosk, Planter, Mailbox, Snowman, BikeRack,
+        FactoryBackdrop
     }
 
     public sealed class VisualCatalog : ScriptableObject

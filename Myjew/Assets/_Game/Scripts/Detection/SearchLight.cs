@@ -133,9 +133,19 @@ namespace LightEscape.Detection
             if (points.SnowProtected) return 0;
             if (!spot.isActiveAndEnabled || spot.type != LightType.Spot || spot.intensity <= 0) return 0;
             float limit = Mathf.Cos(spot.spotAngle * .5f * Mathf.Deg2Rad);
-            return (Visible(points.Head, limit) + Visible(points.Chest, limit) +
+            float seen = (Visible(points.Head, limit) + Visible(points.Chest, limit) +
                     Visible(points.Feet, limit)) / 3f;
+            if (!strict || seen >= 1) return seen;
+            // 엄격한 빛: 몸이 그림자 밖으로 걸치면 보통보다 빨리 들킨다.
+            // 머리·가슴·발 중 하나라도 보이면 2/3만큼, 몸 가장자리만 살짝 나가면 1/3만큼 노출.
+            if (seen > 0) return Mathf.Max(seen, .67f);
+            for (int i = 0; i < 4; i++)
+                if (Visible(points.Edge(i < 2, i % 2 == 0 ? 1 : -1), limit) == 1) return 1 / 3f;
+            return 0;
         }
+
+        [SerializeField] bool strict;
+        public void MakeStrict() => strict = true;
 
         public bool Illuminates(Vector3 point, Collider receiver)
         {

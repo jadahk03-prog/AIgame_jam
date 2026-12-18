@@ -9,16 +9,16 @@ using UnityEngine;
 
 namespace LightEscape.Editor
 {
-    // 단계 6: 바다. 섬 해변(x 366~380) → 부두 → 보급선 옆면 매달리기 → 본토 항구(x 511.6~).
+    // 단계 6: 바다. 섬 해변(x 316~330) → 부두 → 보급선 옆면 매달리기 → 본토 항구(x 461.6~).
     internal static partial class LevelBuilder
     {
         const float Water = -4.8f;          // 수면 높이
-        // 모터 미니보트: 길이 6.4, 폭 2.2. 출발 시 선미가 부두 끝(388.4) 바로 옆, 도착 시 선수가 본토 부두 앞(511.5).
-        const float BoatStart = 391.7f, BoatEnd = 508.3f;
+        // 모터 미니보트: 길이 6.4, 폭 2.2. 출발 시 선미가 부두 끝(338.4) 바로 옆, 도착 시 선수가 본토 부두 앞(461.5).
+        const float BoatStart = 341.7f, BoatEnd = 458.3f;
         const float HullZ = 1.45f;          // 선체 앞면 z = .35 (플레이어 레인 바로 뒤)
         const float LadderX = .6f;          // 사다리 위치 (선체 중심 기준)
-        const float LighthouseX = 436;
-        const float QuayStart = 511.6f;
+        const float LighthouseX = 386;
+        const float QuayStart = 461.6f;
 
         static void BuildSea()
         {
@@ -28,28 +28,28 @@ namespace LightEscape.Editor
             deck.center = new Vector3(0,-.2f,0);
             deck.size = new Vector3(8.4f,.4f,2.4f);
             AttachVisual(pier,VisualId.Pier);
-            SavePrefab(pier,new(384.2f,-4,0));
-            CreateCheckpoint("Sea Save 379",new(379,-3.97f,0));
+            SavePrefab(pier,new(334.2f,-4,0));
+            CreateCheckpoint("Sea Save 329",new(329,-3.97f,0));
 
-            Decoration("Sea Surface",VisualId.SeaSurface,new(470,Water,0));
+            Decoration("Sea Surface",VisualId.SeaSurface,new(420,Water,0));
             Decoration("Backdrop_Sea",VisualId.SeaBackdrop,new(0,Water,0));
             Decoration("Lighthouse",VisualId.Lighthouse,new(LighthouseX,Water,32));
 
             var boat = BuildSupplyBoat();
             BuildLighthouseLamp();
-            BuildIce(boat);
+            // 바다 가운데 떠 있던 육면체 얼음은 없앴다 (사용자 요청).
             BuildPatrolBoat(boat);
             BuildHarbor();
 
             var water = new GameObject("Cold Water");
             var volume = water.AddComponent<BoxCollider>();
             volume.isTrigger = true;
-            volume.size = new Vector3(QuayStart - 380,4.2f,8);
+            volume.size = new Vector3(QuayStart - 330,4.2f,8);
             var body = water.AddComponent<Rigidbody>();
             body.isKinematic = true;
             body.useGravity = false;
             water.AddComponent<ColdWater>();
-            SavePrefab(water,new((380 + QuayStart) / 2,Water - 3.5f,0));
+            SavePrefab(water,new((330 + QuayStart) / 2,Water - 3.5f,0));
 
             var rig = Object.FindFirstObjectByType<CinemachineFollow>();
             if (rig && !rig.GetComponent<CameraDip>()) rig.gameObject.AddComponent<CameraDip>();
@@ -107,7 +107,7 @@ namespace LightEscape.Editor
         {
             // 앞쪽에서 보트에 걸리는 작은 얼음은 없앴다 (사용자 요청).
             // 뒤쪽 멀리 떠 있는 큰 얼음만 남겨 등대·순찰정 빛에 움직이는 그림자를 만든다.
-            foreach (float x in new[] {427.7f,450.1f})
+            foreach (float x in new[] {377.7f,400.1f})
                 Floe("Iceberg " + Mathf.RoundToInt(x),boat,new(x,Water,6.5f),new(3.6f,4.7f,2.6f),-.2f,false);
         }
 
@@ -151,16 +151,16 @@ namespace LightEscape.Editor
             // (보급선 x, 순찰정 x, 순찰정 z, 탐조등)
             patrol.Configure(boat,new[]
             {
-                new Vector4(420,512,18,0), new Vector4(426,506,18,1), new Vector4(444,468,16,1),
-                new Vector4(462,472,15,1), new Vector4(480,482,16,1), new Vector4(492,490,30,0),
-                new Vector4(508,494,50,0)
+                new Vector4(370,462,18,0), new Vector4(376,456,18,1), new Vector4(394,418,16,1),
+                new Vector4(412,422,15,1), new Vector4(430,432,16,1), new Vector4(442,440,30,0),
+                new Vector4(458,444,50,0)
             },lamp.gameObject,root.GetComponent<VisualSlot>().Visual);
-            SavePrefab(root,new(512,Water,18));
+            SavePrefab(root,new(462,Water,18));
         }
 
         static void BuildHarbor()
         {
-            // 본토 부두: 윗면 -4, 보트가 선수 앞(x 511.5)에 멈추면 자동으로 올라온다.
+            // 본토 부두: 윗면 -4, 보트가 선수 앞(x 461.5)에 멈추면 자동으로 올라온다.
             var quay = new GameObject("Harbor Quay");
             var stone = quay.AddComponent<BoxCollider>();
             stone.center = new Vector3(0,-1.5f,1);
@@ -170,8 +170,7 @@ namespace LightEscape.Editor
             var edge = new GameObject("Quay Edge");
             edge.AddComponent<BoxCollider>().size = new Vector3(.4f,4,4);
             SavePrefab(edge,new(QuayStart - .2f,-2,0));
-            var end = Solid("Harbor End",new(1,8,4));
-            SavePrefab(end,new(538,-4,0));
+            // 부두 끝은 막지 않고 도시(단계 7)로 이어진다.
         }
 
         static void ValidateSea(MovingBoat boat)

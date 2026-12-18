@@ -56,6 +56,7 @@ namespace LightEscape.Detection
             bool dead = player.State == PlayerState.Dead;
             while (prints.Count > 0 && (dead || prints[0].expires <= Time.time)) Recycle();
             if (dead || player.Boat || !motor.isGrounded || player.State == PlayerState.Buried ||
+                player.State == PlayerState.Climb || player.State == PlayerState.Rope ||
                 Physics.CheckSphere(p + Vector3.up * .06f,.1f,1 << GameLayers.NoFootprint,
                     QueryTriggerInteraction.Collide))
             {
@@ -63,7 +64,7 @@ namespace LightEscape.Detection
                 last = p;
                 return;
             }
-            if (Mathf.Abs(p.x - last.x) < spacing) return;
+            if (Flat(p - last) < spacing) return;
             if (gap) run++;
             gap = false;
             last = p;
@@ -81,7 +82,7 @@ namespace LightEscape.Detection
                 pool.Push(dot.transform);
             }
             var mark = pool.Pop();
-            var ground = p + Vector3.forward * (index % 2 == 0 ? .09f : -.09f);
+            var ground = p + RailFrame.DepthOf(player.RailDirection) * (index % 2 == 0 ? .09f : -.09f);
             mark.rotation = Quaternion.identity;
             if (Physics.Raycast(ground + Vector3.up*.25f, Vector3.down, out var hit,.6f,
                     Physics.DefaultRaycastLayers & ~(1 << GameLayers.Player),QueryTriggerInteraction.Ignore))
@@ -92,6 +93,26 @@ namespace LightEscape.Detection
             mark.position = ground + mark.up * .018f;
             mark.gameObject.SetActive(true);
             prints.Add(new Print { mark = mark, expires = Time.time + lifetime, run = run, index = ++index });
+        }
+
+        static float Flat(Vector3 v) => new Vector2(v.x, v.z).magnitude;
+
+        // 경찰용: near 주변(radius)에서 after 이후에 찍힌 가장 새 발자국.
+        public bool Newest(Vector3 near, float radius, float after, out Vector3 point, out float stamp)
+        {
+            for (int i = prints.Count - 1; i >= 0; i--)
+            {
+                var print = prints[i];
+                float made = print.expires - lifetime;
+                if (made <= after) break;
+                if (Flat(print.mark.position - near) > radius) continue;
+                point = print.mark.position;
+                stamp = made;
+                return true;
+            }
+            point = default;
+            stamp = after;
+            return false;
         }
 
         public bool Next(float x, ref int segment, ref int cursor, out Vector3 target)

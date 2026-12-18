@@ -17,8 +17,8 @@ namespace LightEscape.Editor
                     Block("Wall",Vector3.up * (size.y/2),size);
                     Block("SnowShade",new(0,size.y,0),new(size.x-.2f,.05f,size.z));
                     for (int i=-1;i<=1;i++)
-                        Block(i==0 ? "Trunk" : "Wall",new(i*size.x*.29f,.27f,-1.49f),
-                            new(size.x*.36f,.75f,.75f)).localRotation = Quaternion.Euler(13,9*i,7*i);
+                        Block(i==0 ? "Trunk" : "Wall",new(i*size.x*.29f,Mathf.Min(.27f,size.y*.4f),-1.49f),
+                            new(size.x*.36f,Mathf.Min(.75f,size.y+.12f),.75f)).localRotation = Quaternion.Euler(13,9*i,7*i);
                     return true;
                 case VisualId.HuntingCabin:
                     Block("Trunk",new(0,1.7f,0),new(8,3.4f,4));
@@ -63,43 +63,52 @@ namespace LightEscape.Editor
             }
         }
 
+        // 팀원 죽은 나무 모델(Assets/_Game/본토/DeadTree_1~3). 밑동이 at에 오고 키가 height가 되게 맞춘다. 없으면 null.
+        internal static Transform DeadTree(Transform parent, int variant, Vector3 at, float height, float yaw, bool shadows)
+        {
+            var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/_Game/본토/DeadTree_" + (1 + (variant % 3 + 3) % 3) + ".prefab");
+            if (!prefab) return null;
+            var tree = Object.Instantiate(prefab).transform;
+            tree.name = "Model";
+            var renderers = tree.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0) { Object.DestroyImmediate(tree.gameObject); return null; }
+            var bounds = renderers[0].bounds;
+            foreach (var r in renderers) bounds.Encapsulate(r.bounds);
+            float scale = height / Mathf.Max(.01f,bounds.size.y);
+            var root = new GameObject("DeadTree").transform;
+            root.SetParent(parent,false);
+            root.localPosition = at;
+            root.localRotation = Quaternion.Euler(0,yaw,0);
+            tree.SetParent(root,false);
+            tree.localScale *= scale;
+            tree.localPosition = new Vector3(-bounds.center.x,-bounds.min.y,-bounds.center.z) * scale;
+            foreach (var t in tree.GetComponentsInChildren<Transform>()) t.gameObject.layer = parent.gameObject.layer;
+            foreach (var r in renderers) r.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            foreach (var c in tree.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
+            return root;
+        }
+
         static void ForestSilhouettes(Transform visual)
         {
+            // 숲 배경은 죽은 나무 모델만 쓴다(도형 나무·도형 산 없음).
+            // 세 줄(z 5, 12, 22): 가까울수록 듬성듬성 크고, 멀수록 촘촘하고 작다. 줄마다 깊이를 흩어 원근감을 준다.
+            int deadTrees = 0;
             var rng = new System.Random(602);
             float Sample() => (float)rng.NextDouble();
-            foreach (int depth in new[]{5,15,40,53})
+            foreach (int depth in new[]{5,12,22})
             {
-                var layer = new GameObject(depth==53 ? "Mountains" : "Pines " + depth).transform;
+                var layer = new GameObject("Dead Trees " + depth).transform;
                 layer.SetParent(visual,false);
                 layer.localPosition = Vector3.forward * depth;
-                Transform Part(string mat,Vector3 at,Vector3 scale)
+                for (float x=169;x<289;x+= depth==5 ? 9+5*Sample() : depth==12 ? 6+4*Sample() : 4.5f+3*Sample())
                 {
-                    var part = Shape(layer,PrimitiveType.Cube,mat,at,scale);
-                    part.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
-                    return part;
-                }
-                for (float x=169;x<348;x+= depth==53 ? 18 : (depth==5 ? 4 : 1.75f)+2*Sample())
-                {
-                    if (depth==53)
-                    {
-                        Part("SnowShade",new(x,-6,0),new(26+Sample()*16,34,5))
-                            .localRotation = Quaternion.Euler(0,0,35+20*Sample());
-                        continue;
-                    }
+                    // 가까운 줄은 플레이 구간의 나무·오두막·개 떼 자리를 비워 둔다.
                     if (depth==5 && (Mathf.Abs(x-259)<8 || Mathf.Abs(x-197)<4 ||
-                        Mathf.Abs(x-233)<4 || Mathf.Abs(x-278)<4 || Mathf.Abs(x-315)<5)) continue;
-                    float height = 8+Sample()*7+depth*.15f;
-                    float width = .32f+Sample()*.68f;
-                    float z = Sample()*2;
-                    string mat = depth==5 ? "Trunk" : depth==15 ? "Pine" : "Wall";
-                    Part(mat,new(x,height*.5f-1,z),new(width,height+2,width))
-                        .localRotation = Quaternion.Euler(0,0,Sample()*5-2.5f);
-                    for (int j=0;j<3;j++)
-                    {
-                        float w = (5-j*1.25f)*(.8f+Sample()*.4f);
-                        Part(mat,new(x,height*(.6f+j*.17f),z),new(w,height*.22f,w))
-                            .localRotation = Quaternion.Euler(0,Sample()*60,0);
-                    }
+                        Mathf.Abs(x-233)<4 || Mathf.Abs(x-276)<6)) continue;
+                    float z = Sample()*5-2;
+                    float height = (depth==5 ? 10 : depth==12 ? 8.5f : 7)+Sample()*3;
+                    DeadTree(layer,deadTrees++,new(x,-.2f,z),height,Sample()*360,false);
                 }
             }
         }

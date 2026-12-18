@@ -9,17 +9,23 @@ namespace LightEscape.Editor
 {
     internal static partial class LevelBuilder
     {
+        // 개 떼 길목: 오두막 고기(x 264)를 줍고 나면 바로 x 274~278에 개 네 마리가 모여 있다.
+        // 개들에게서 PackWatch 안으로 들어가면 바로 달려든다. 고기를 뒤로 던지면 PackLure 안의 개가 모두 먹으러 간다.
+        const float PackWatch = 6.5f, PackLure = 22;
+        static readonly Vector2[] PackDogs = { new(274,3.2f), new(275.4f,4.4f), new(276.8f,3.4f), new(278.2f,4.6f) };
+
         static void BuildForest()
         {
-            Box("Forest Snow",new(281,-.5f,0),new(114,1,40),VisualId.SnowFloor);
+            Box("Forest Snow",new(256,-.5f,0),new(64,1,40),VisualId.SnowFloor);
             Decoration("Backdrop_Forest",VisualId.ForestBackdrop,Vector3.zero);
             new GameObject("Forest Fog").AddComponent<ForestAtmosphere>();
-            foreach (int x in new[]{174,211,250,293})
+            foreach (int x in new[]{174,211,250,286})
                 CreateCheckpoint("Forest Save " + x,new(x,.03f,0));
 
-            foreach (int x in new[]{181,195,201,208,216,226,239,246,253,269,280,286,301,305,319,332})
+            foreach (int x in new[]{181,195,201,208,216,226,239,246,253,269,280,286})
                 Tree("Pine " + x,x);
-            foreach (int x in new[]{190,198,223,231,242,266,274,278,295,308,315})
+            // 177: 탈옥 직후 경비대를 피해 바로 숨는 숲 초입의 눈 더미.
+            foreach (int x in new[]{177,190,198,223,231,242,266})
             {
                 var snow = new GameObject("Drift " + x);
                 Zone(snow,2.1f);
@@ -27,17 +33,12 @@ namespace LightEscape.Editor
                 AttachVisual(snow,VisualId.SnowDrift);
                 SavePrefab(snow,new(x,0,0));
             }
-            Hint("Burrow Hint",188,Vector2.down);
+            Hint("Burrow Hint",175,Vector2.down);
             Hint("Snow Crossing",221,Vector2.down);
-            foreach (int x in new[]{204,236,283})
-            {
-                Surface("Ice " + x,VisualId.FrozenPuddle,SurfaceKind.FrozenPuddle,x,2);
-                Hint("Jump " + x,x-3.6f,Vector2.up);
-            }
 
             // Keep the interaction volume on the walking line while scattering the twigs.
             var random = new System.Random(612);
-            foreach (float x in new[]{192.6f,218.3f,219.5f,225.1f,227.8f,228.65f,276.1f,311.4f,313.25f})
+            foreach (float x in new[]{192.6f,218.3f,219.5f,225.1f,227.8f,228.65f})
             {
                 var branch = new GameObject("Forest Twig " + Mathf.RoundToInt(x*100));
                 float z = (float)random.NextDouble()*.54f-.27f;
@@ -58,13 +59,16 @@ namespace LightEscape.Editor
             meat.AddComponent<PickupItem>();
             AttachVisual(meat,VisualId.Meat);
             SavePrefab(meat,new(264,1.2f,0));
-            PatrolPair("Cabin Dog","Cabin Handler",278,15,1.5f);
-            PatrolPair("Coast Dog A","Coast Handler A",314,14,.65f,1.5f,0,.65f);
-            PatrolPair("Coast Dog B","Coast Handler B",316,15,.65f,1.5f,0,.65f);
-            var rock = Solid("Coast Ledge",new(7,.85f,3));
-            AttachVisual(rock,VisualId.Rock);
-            SavePrefab(rock,new(324,0,0));
-            foreach (int x in new[]{186,205,225,246,264,283,307,331})
+
+            // 개 떼 길목: 오두막 바로 뒤, 가까이 가면 달려드는 개 네 마리. 고기를 뒤쪽으로 던져 유인해야만 지나갈 수 있다.
+            for (int i = 0; i < PackDogs.Length; i++)
+            {
+                var guard = Hound("Pack Dog " + (i + 1),PackDogs[i].x,PackDogs[i].y,.5f,1,0,0);
+                guard.ConfigureGuard(PackWatch,PackLure);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(guard);
+            }
+            // 개 떼를 지나면 숲은 끝나고 바로 해안 비탈로 내려간다.
+            foreach (int x in new[]{186,205,225,246,264,283})
             {
                 var moon = new GameObject("Moon Shaft " + x).AddComponent<Light>();
                 moon.type = LightType.Spot;
@@ -82,17 +86,17 @@ namespace LightEscape.Editor
             slope.AddComponent<BoxCollider>().size = new Vector3(Mathf.Sqrt(800),1,40);
             slope.transform.rotation = Quaternion.Euler(0,0,-angle);
             AttachVisual(slope,VisualId.SnowFloor);
-            SavePrefab(slope,new Vector3(352,-2,0)-slope.transform.up*.5f);
-            // 해변은 x 380에서 끝나고 바다 구간의 부두로 이어진다 (단계 6).
-            Box("Beach",new(373,-4.5f,0),new(14,1,40),VisualId.SnowFloor);
-            Decoration("Shoreline",VisualId.Coast,new(370,-4,0));
+            SavePrefab(slope,new Vector3(302,-2,0)-slope.transform.up*.5f);
+            // 해변은 x 330에서 끝나고 바다 구간의 부두로 이어진다 (단계 6).
+            Box("Beach",new(323,-4.5f,0),new(14,1,40),VisualId.SnowFloor);
+            Decoration("Shoreline",VisualId.Coast,new(320,-4,0));
 
             Physics.SyncTransforms();
             foreach (var handler in Object.FindObjectsByType<DogHandler>(FindObjectsSortMode.None))
                 if (!handler.Partner) throw new System.InvalidOperationException(handler.name);
-            foreach (int x in new[]{174,211,224,250,293,324,338,352,366,374})
+            foreach (int x in new[]{174,211,224,250,286,288,302,316,324})
             {
-                float height = x == 324 ? .85f : -4*Mathf.InverseLerp(338,366,x);
+                float height = -4*Mathf.InverseLerp(288,316,x);
                 if (!Physics.Raycast(new Vector3(x,3,0),Vector3.down,out var hit,9,~0,QueryTriggerInteraction.Ignore)
                     || Mathf.Abs(hit.point.y-height) > .03f ||
                     (height > 0 && hit.collider.gameObject.layer != GameLayers.NoFootprint))

@@ -12,12 +12,17 @@ namespace LightEscape.Enemies
         public Mode State { get; private set; }
         public float Suspicion { get; private set; }
         public Vector3 Target => target;
-        [SerializeField] float patrolWidth = 1.1f, patrolSpeed = 1, runSpeed = 4.2f;
+        [SerializeField] float patrolWidth = 1.1f, patrolSpeed = 1.1f, runSpeed = 4.5f;
+        // 0보다 크면 "지키는 개": 이 거리 안에 플레이어가 보이면(눈 속 제외) 곧바로 달려든다. 고기로만 따돌린다.
+        [SerializeField] float watchRadius;
+        public float WatchRadius => watchRadius;
         [SerializeField] float alertTime = 1.5f, loud = 10, searchTime = 6;
         [SerializeField] float graceTime;
         [SerializeField] float approachDelay;
         [SerializeField] float smell = 1.2f, lureRadius = 8, eatTime = 5;
         [SerializeField] float loseTrailSeconds = 2;
+        // 고기를 보면 쫓을 때보다 훨씬 빨리 달려간다(개 떼 구간이 늘어지지 않게).
+        [SerializeField] float lureSpeed = 7.5f, returnSpeed = 6;
         Vector3 home, target;
         int direction = 1, segment, cursor;
         float timer, lastHeard = -10;
@@ -35,12 +40,18 @@ namespace LightEscape.Enemies
             approachDelay = delay;
         }
 
+        public void ConfigureGuard(float watch, float lure)
+        {
+            watchRadius = watch;
+            lureRadius = lure;
+        }
+
         void Awake()
         {
             home = transform.position;
             player = FindFirstObjectByType<PlayerController>();
             trail = player.GetComponent<FootprintTrail>();
-            meat = FindFirstObjectByType<PickupItem>();
+            meat = null;
             head = GetComponent<VisualSlot>().Visual.Find("DogHead");
             if (head) neutral = head.localRotation;
         }
@@ -125,13 +136,27 @@ namespace LightEscape.Enemies
                 target = home;
             }
             timer -= Time.deltaTime;
-            if (State != Mode.Eating && State != Mode.Lured && meat &&
-                meat.State == PickupItem.Status.Dropped &&
-                Mathf.Abs(meat.transform.position.x - transform.position.x) <= lureRadius)
+            if (State != Mode.Eating && State != Mode.Lured)
+                foreach (var item in PickupItem.All)
+                {
+                    if (!item || item.State != PickupItem.Status.Dropped ||
+                        Mathf.Abs(item.transform.position.x - transform.position.x) > lureRadius) continue;
+                    meat = item;
+                    State = Mode.Lured;
+                    Suspicion = 0;
+                    target = GroundTarget(item.transform.position.x);
+                    break;
+                }
+            // 지키는 개: 가까이 보이면 바로 달려든다.
+            if (watchRadius > 0 && !buried && (State == Mode.Idle || State == Mode.Alert || State == Mode.Return) &&
+                Mathf.Abs(player.transform.position.x - transform.position.x) <= watchRadius)
             {
-                State = Mode.Lured;
-                target = GroundTarget(meat.transform.position.x);
+                State = Mode.Investigate;
+                Suspicion = 1;
+                target = GroundTarget(player.transform.position.x);
             }
+            if (watchRadius > 0 && State == Mode.Investigate && !buried)
+                target = GroundTarget(player.transform.position.x);
 
             if (head) head.localRotation = neutral;
             switch (State)
@@ -158,13 +183,13 @@ namespace LightEscape.Enemies
                     }
                     break;
                 case Mode.Search:
-                    if (Move(target,runSpeed * .75f) && trail &&
+                    if (Move(target,runSpeed * .9f) && trail &&
                         trail.Next(transform.position.x, ref segment, ref cursor, out var next))
                         target = GroundTarget(next.x);
                     if (timer <= 0) State = Mode.Return;
                     break;
                 case Mode.Lured:
-                    if (Move(target,runSpeed))
+                    if (Move(target,lureSpeed))
                     {
                         State = Mode.Eating;
                         timer = eatTime;
@@ -174,12 +199,12 @@ namespace LightEscape.Enemies
                     if (head) head.localRotation = Quaternion.Euler(32,0,0);
                     if (timer <= 0)
                     {
-                        meat.Consume();
+                        if (meat) meat.Consume();
                         State = Mode.Return;
                     }
                     break;
                 case Mode.Return:
-                    if (Move(home,runSpeed)) State = Mode.Idle;
+                    if (Move(home,returnSpeed)) State = Mode.Idle;
                     break;
             }
 

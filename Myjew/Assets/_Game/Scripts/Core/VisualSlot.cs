@@ -24,8 +24,17 @@ namespace LightEscape.Core
                 case VisualId.Tree:
                 case VisualId.Boat:
                 case VisualId.IceFloe:
+                case VisualId.Car:
+                case VisualId.PoliceCar:
+                case VisualId.Dumpster:
+                case VisualId.Doorway:
+                case VisualId.CargoCrate:
+                case VisualId.Bench:
+                case VisualId.Laundry:
+                case VisualId.Rooftop:   // 옥상 건물: 헬기·경찰 빛이 건물 벽을 뚫지 못하게
                 case VisualId.Wall: gameObject.layer = GameLayers.Occluder; break;
                 case VisualId.Rock:
+                case VisualId.ClearedPath:
                 case VisualId.FrozenPuddle: gameObject.layer = GameLayers.NoFootprint; break;
                 case VisualId.Backdrop: gameObject.layer = GameLayers.Background; break;
             }

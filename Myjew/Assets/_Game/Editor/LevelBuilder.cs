@@ -103,6 +103,8 @@ namespace LightEscape.Editor
                 BuildPrison(actions, night);
                 BuildForest();
                 BuildSea();
+                BuildCity();
+                ForestGroundFit.Place();
             }
             else BuildTestRoom(actions, night);
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
@@ -320,6 +322,8 @@ namespace LightEscape.Editor
 
         static void DefaultVisual(VisualSlot slot, Transform visual)
         {
+            if (BuildRooftopVisual(slot,visual)) return;
+            if (BuildCityVisual(slot,visual)) return;
             if (BuildSeaVisual(slot,visual)) return;
             if (BuildForestVisual(slot,visual)) return;
             if (BuildPrisonVisual(slot,visual)) return;

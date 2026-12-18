@@ -56,7 +56,14 @@ namespace LightEscape.Player
             visual.localPosition = state == PlayerState.Buried ? Vector3.down * .75f :
                 state == PlayerState.Hide ? Vector3.forward * .075f : Vector3.zero;
             visual.localRotation = state == PlayerState.Hide ?
-                Quaternion.Inverse(transform.rotation) * Quaternion.Euler(-10,180,0) : Quaternion.identity;
+                Quaternion.Inverse(transform.rotation) * Quaternion.LookRotation(
+                    -LightEscape.Core.RailFrame.DepthOf(player.RailDirection)) * Quaternion.Euler(-10,0,0) : Quaternion.identity;
+            // 줄 위: 진행 방향으로 엎드려 기어가는 자세(몸 가운데가 줄 바로 위)
+            if (state == PlayerState.Rope)
+            {
+                visual.localPosition = new Vector3(0, .68f, -.85f);
+                visual.localRotation = Quaternion.Euler(88, 0, 0);
+            }
             if (!animator || !Has("IsCrouching", AnimatorControllerParameterType.Bool))
                 visual.localScale = low ? new Vector3(1, .5f, 1) : Vector3.one;
             if (scarf)
@@ -72,7 +79,7 @@ namespace LightEscape.Player
             SetBool("IsHiding", state == PlayerState.Hide);
             SetBool("IsBuried", state == PlayerState.Buried);
             SetBool("IsCrawling", state == PlayerState.Crawl);
-            SetBool("IsHanging", state == PlayerState.Hang);
+            SetBool("IsHanging", state == PlayerState.Hang || state == PlayerState.Climb || state == PlayerState.Rope);
             SetBool("IsUnderwater", state == PlayerState.Underwater);
             SetBool("IsGrounded", motor.isGrounded);
             if (Has("Alert", AnimatorControllerParameterType.Float)) animator.SetFloat("Alert", Alert);

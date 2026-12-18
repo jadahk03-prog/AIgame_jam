@@ -59,12 +59,9 @@ namespace LightEscape.Editor
         static void PatrolPair(string dogName,string handlerName,float x,float depth,float width,
             float alert = 1.5f,float grace = 0,float delay = 0,bool forest = true)
         {
-            var dog = new GameObject(dogName);
-            dog.transform.forward = Vector3.right;
-            var patrol = dog.AddComponent<PatrolDog>();
-            patrol.Configure(width,alert,grace,delay);
-            AttachVisual(dog,VisualId.Dog);
-            SavePrefab(dog,new(x,0,depth));
+            var patrol = Hound(dogName,x,depth,width,alert,grace,delay);
+            // 숲의 개는 두 마리씩 다닌다(조련사는 한 명). 두 번째 개는 반 걸음 뒤에서 따로 귀를 기울인다.
+            if (forest) Hound(dogName + " Mate",x - 1.5f,depth + .8f,width,alert,grace,delay + .25f);
 
             var handler = new GameObject(handlerName);
             handler.transform.forward = Vector3.right;
@@ -94,6 +91,17 @@ namespace LightEscape.Editor
             PrefabUtility.RecordPrefabInstancePropertyModifications(partner);
         }
 
+        static PatrolDog Hound(string name,float x,float depth,float width,float alert,float grace,float delay)
+        {
+            var dog = new GameObject(name);
+            dog.transform.forward = Vector3.right;
+            var patrol = dog.AddComponent<PatrolDog>();
+            patrol.Configure(width,alert,grace,delay);
+            AttachVisual(dog,VisualId.Dog);
+            SavePrefab(dog,new(x,0,depth));
+            return patrol;
+        }
+
         static void Surface(string name, VisualId id, SurfaceKind kind, float x, float width)
         {
             var root = new GameObject(name);
@@ -103,6 +111,7 @@ namespace LightEscape.Editor
             SavePrefab(root,new(x,0,0));
         }
 
+        static int treeVariant;
         static void Tree(string name, float x)
         {
             var root = new GameObject(name);
@@ -126,15 +135,12 @@ namespace LightEscape.Editor
             switch (id)
             {
                 case VisualId.Tree:
-                    Shape(v,PrimitiveType.Cylinder,"Trunk",new(0,2,0),new(1.6f,2,1.6f));
-                    for (int i=0;i<4;i++)
-                    {
-                        float w = 3.9f-i*.8f;
-                        Cube("Pine",new(0,3.45f+i*.86f,0),new(w,1,w))
-                            .localRotation = Quaternion.Euler(0,25*i,0);
-                        Cube("SnowShade",new(0,3.96f+i*.86f,0),new(w,.08f,w))
-                            .localRotation = Quaternion.Euler(0,25*i,0);
-                    }
+                    // 판정 줄기(굵기 1.6, 높이 4)는 그대로 두고, 그 위로 팀원 죽은 나무 가지를 올린다.
+                    var trunk = Shape(v,PrimitiveType.Cylinder,"Trunk",new(0,2,0),new(1.6f,2,1.6f));
+                    // 도형 잎(사각 나무)은 쓰지 않는다. 죽은 나무 모델이 없으면 굵은 줄기만 남는다.
+                    DeadTree(v,treeVariant++,new(0,-.1f,0),10,treeVariant * 137 % 360,true);
+                    var bark = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/본토/DeadTree.mat");
+                    if (bark) trunk.GetComponent<Renderer>().sharedMaterial = bark;
                     break;
                 case VisualId.Twig:
                     Cube("Trunk",new(0,.06f,0),new(.82f,.09f,.09f)).localRotation = Quaternion.Euler(0,23,0);

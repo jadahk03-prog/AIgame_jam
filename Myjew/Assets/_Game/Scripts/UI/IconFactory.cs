@@ -4,7 +4,7 @@ namespace LightEscape.UI
 {
     public static class IconFactory
     {
-        public enum Symbol { Frost, Ring, Alert, Meat, Cover, Arrow, Cutters, Spacebar, Drop, Cold, Lungs }
+        public enum Symbol { Frost, Ring, Alert, Meat, Cover, Arrow, Cutters, Spacebar, Drop, Cold, Lungs, MeatToss, KeyF }
 
         public static Sprite Create(Symbol symbol)
         {
@@ -64,6 +64,23 @@ namespace LightEscape.UI
                         var bulb = p - Vector2.up * -.3f;
                         if (bulb.magnitude < .56f ||
                             (p.y > -.3f && p.y < .9f && a < .56f * (.9f - p.y) / 1.2f)) opacity = 1;
+                        break;
+                    case Symbol.KeyF:
+                        // 키보드 키캡 테두리 + 도형으로 그린 F 모양(글자 컴포넌트가 아닌 그림)
+                        if (Mathf.Abs(Mathf.Max(a,b)-.86f) < .065f ||
+                            (p.x > -.32f && p.x < -.12f && p.y > -.52f && p.y < .52f) ||
+                            (p.x > -.32f && p.x < .36f && p.y > .33f && p.y < .52f) ||
+                            (p.x > -.32f && p.x < .22f && p.y > -.08f && p.y < .1f)) opacity = 1;
+                        break;
+                    case Symbol.MeatToss:
+                        // 오른쪽 아래 고기 덩어리 + 위로 휘어 왼쪽(뒤쪽)으로 떨어지는 화살표
+                        var arc = p - new Vector2(-.05f,-.3f);
+                        var chunk = p - new Vector2(.5f,-.5f);
+                        if (chunk.magnitude < .3f ||
+                            (Mathf.Abs(chunk.y - chunk.x) < .1f && chunk.x > -.05f && chunk.x < .4f) ||
+                            (chunk - new Vector2(.36f,.42f)).magnitude < .1f ||
+                            (Mathf.Abs(arc.magnitude - .58f) < .075f && arc.y > 0 && arc.x > -.6f) ||
+                            (p.y < -.25f && p.y > -.85f && Mathf.Abs(p.x + .63f) < .3f * (p.y + .85f) / .6f)) opacity = 1;
                         break;
                     case Symbol.Ring:
                         if (Mathf.Abs(p.magnitude-.88f)<.095f) opacity=1;

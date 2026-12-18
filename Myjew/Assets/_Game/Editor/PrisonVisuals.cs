@@ -156,38 +156,18 @@ namespace LightEscape.Editor
                     Block("Snow",0,10.6f,0,7.5f,.36f,5.7f);
                     break;
                 case VisualId.PrisonSkyline:
-                    foreach (int depth in new[] {5,15,40})
-                    {
-                        var band = new GameObject("Depth_"+depth).transform;
-                        band.SetParent(v,false);
-                        band.localPosition = Vector3.forward*(depth == 5 ? 12 : depth);
-                        if (depth == 40)
-                            Shape(band,PrimitiveType.Cube,"Sea",new(100,-.8f,0),new(330,1,46));
-                        int count = depth == 5 ? 4 : 15;
-                        for(int i=0;i<count;i++)
-                        {
-                            float x = depth == 5 ? 61+i*6 : 5+i*11;
-                            float h = depth == 5 ? 4 : 6 + (i*7 + depth)%9;
-                            if (depth == 15 && x > 90 && x < 169) continue;
-                            Shape(band,PrimitiveType.Cube,depth==40?"Night":"Wall",
-                                new(x,h*.5f,0),new(depth==5?5:9,h,2));
-                            if (depth == 40) continue;
-                            Shape(band,PrimitiveType.Cube,"SnowShade",new(x,h,0),new(depth==5?5.3f:9.4f,.2f,2.2f));
-                            for(int j=-1;j<=1;j++)
-                                Shape(band,PrimitiveType.Cube,"Trunk",new(x+j*1.4f,h-1.5f,-1.08f),new(.7f,1,.11f));
-                        }
-                    }
+                    // 감옥 뒤 건물 줄은 없애고, 어두운 바다 위로 감시탑 뒤에 거대한 성벽 하나만 세운다.
+                    var sea = new GameObject("Depth_40").transform;
+                    sea.SetParent(v,false);
+                    sea.localPosition = Vector3.forward*40;
+                    Shape(sea,PrimitiveType.Cube,"Sea",new(100,-.8f,0),new(330,1,46));
+                    GiantWall(v);
                     break;
                 case VisualId.Hillside:
                     Shape(v,PrimitiveType.Sphere,"Snow",new(-5,0,2),new(22,7,7));
-                    for (int i=0;i<9;i++)
-                    {
-                        float x=2+i*2.3f;
-                        Block("Trunk",x,3,4+i%3,.6f,7,.6f);
-                        for(int j=0;j<3;j++)
-                            Block("Pine",x,3+j*1.55f,4+i%3,3.3f-j,1.7f,3.3f-j)
-                                .localRotation=Quaternion.Euler(0,18*i,0);
-                    }
+                    // 숲 가장자리 나무: 죽은 나무 모델만 (도형 나무 없음). 듬성듬성, 앞뒤로 흩어 놓는다.
+                    for (int i=0;i<6;i++)
+                        DeadTree(v,i,new(1.5f+i*3.4f,-.3f,3.5f+(i*5)%4),7.5f+(i*7)%4,i*67,false);
                     break;
                 default: return false;
             }
@@ -195,6 +175,55 @@ namespace LightEscape.Editor
                 foreach (var renderer in v.GetComponentsInChildren<Renderer>())
                     renderer.shadowCastingMode = ShadowCastingMode.Off;
             return true;
+        }
+
+        // 감시탑(z 32) 뒤로 섬을 통째로 가로막는 거대한 성벽. 앞면 z 44, 높이 약 40.
+        // 양 끝은 화면 안쪽으로 완만하게 휘어 들어가 끝이 안 보이는 느낌. 안개에 반쯤 묻힌 실루엣이 된다.
+        static void GiantWall(Transform v)
+        {
+            const float front = 44, height = 40, thick = 9, center = 75, segment = 10;
+            var wall = new GameObject("Giant Wall").transform;
+            wall.SetParent(v,false);
+            for (float x = -45; x < 195; x += segment)
+            {
+                float mid = x + segment * .5f;
+                // 휘어짐: 가운데서 멀어질수록 뒤로 물러난다.
+                float bend = (mid - center) / 150f;
+                float z = front + bend * bend * 60;
+                float yaw = -Mathf.Atan(2 * bend * 60 / 150f) * Mathf.Rad2Deg;
+                var piece = new GameObject("Wall Section").transform;
+                piece.SetParent(wall,false);
+                piece.localPosition = new Vector3(mid,0,z + thick * .5f);
+                piece.localRotation = Quaternion.Euler(0,yaw,0);
+                Transform Part(string mat, Vector3 at, Vector3 size) => Shape(piece,PrimitiveType.Cube,mat,at,size);
+
+                // 몸통: 아래가 조금 더 두꺼운 두 단
+                Part("Wall",new(0,height * .3f,0),new(segment + .05f,height * .6f,thick + 1.2f));
+                Part("Wall",new(0,height * .8f,.3f),new(segment + .05f,height * .4f,thick));
+                // 단 사이 돌출 띠와 그 위의 눈
+                foreach (float y in new[] {height * .6f, height * .32f})
+                {
+                    Part("Night",new(0,y,-thick * .5f - .7f),new(segment + .05f,.9f,.9f));
+                    Part("SnowShade",new(0,y + .5f,-thick * .5f - .7f),new(segment + .05f,.12f,1));
+                }
+                // 큰 돌 블록 줄눈(가로 줄)
+                for (float y = 4; y < height - 2; y += 4)
+                    Part("Night",new(0,y,-thick * .5f - (y < height * .6f ? .62f : .02f)),new(segment + .05f,.08f,.05f));
+                // 꼭대기 흉벽(톱니)과 눈
+                Part("Wall",new(0,height + .8f,-thick * .5f + .6f),new(segment + .05f,1.6f,1.2f));
+                for (float k = -segment * .5f + 1; k < segment * .5f; k += 2.5f)
+                    Part("Wall",new(k,height + 2.2f,-thick * .5f + .6f),new(1.2f,1.2f,1.2f));
+                Part("Snow",new(0,height + .05f,.3f),new(segment + .05f,.2f,thick - 1.4f));
+            }
+            // 버팀벽(세로 기둥): 일정한 간격으로 앞으로 튀어나온다. 거대함의 기준이 된다.
+            for (float x = -40; x < 195; x += 30)
+            {
+                float bend = (x - center) / 150f;
+                float z = front + bend * bend * 60;
+                var pillar = Shape(wall,PrimitiveType.Cube,"Wall",new(x,height * .5f - 1,z - 1.2f),new(4.5f,height + 2,4));
+                pillar.localRotation = Quaternion.Euler(0,-Mathf.Atan(2 * bend * 60 / 150f) * Mathf.Rad2Deg,0);
+                Shape(wall,PrimitiveType.Cube,"Snow",new(x,height + 1.05f,z - 1.2f),new(4.6f,.2f,4.1f));
+            }
         }
     }
 }
