@@ -105,6 +105,7 @@ namespace LightEscape.Editor
                 BuildSea();
                 ForestGroundPlacer.Place();
                 MainlandPlacer.Place();
+                RooftopPlacer.Place();
             }
             else BuildTestRoom(actions, night);
             if (!EditorSceneManager.SaveScene(scene, ScenePath))

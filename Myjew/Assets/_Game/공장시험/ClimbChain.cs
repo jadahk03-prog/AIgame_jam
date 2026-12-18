@@ -5,7 +5,8 @@ using UnityEngine.InputSystem;
 namespace LightEscape.Gimmicks
 {
     /// <summary>
-    /// 매달려 오르는 사슬·밧줄·배관(rigid는 흔들리지 않는다). 점프해서 닿으면 잡고, 점프를 누르고 있으면 오르고, 앉기는 내려가고, 좌우는 뛰어내린다.
+    /// 매달려 오르는 사슬·밧줄·배관(rigid는 흔들리지 않는다). 점프해서 닿으면 잡고, 점프(↑)를 누르고 있으면 오르고, 앉기(↓)는 내려가고, 좌우는 뛰어내린다.
+    /// 가려는 쪽이 벽이면 뛰지 않으므로, 방향키와 점프를 같이 누르고 있으면 꼭대기에서 저절로 넘어간다.
     /// 이 오브젝트의 위치가 매단 지점이다. PlayerController는 매달린 동안만 잠시 끈다.
     /// </summary>
     public sealed class ClimbChain : MonoBehaviour
@@ -98,7 +99,9 @@ namespace LightEscape.Gimmicks
                 return;
             }
             motor.Move(Point(distance) + Vector3.down * grip - player.transform.position);
-            if (!ready || Mathf.Abs(x) < .1f) return;
+            if (Mathf.Abs(x) < .1f || (!ready && distance > .55f)) return;
+            if (Physics.Raycast(player.transform.position + Vector3.up * .05f,Vector3.right * Mathf.Sign(x),2.2f,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return;
             direction = Mathf.Sign(x);
             vertical = leapUp;
             spin -= direction * 30;
