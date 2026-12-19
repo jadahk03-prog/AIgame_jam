@@ -45,14 +45,14 @@ namespace LightEscape.Editor
             ValidateCity();
         }
 
-        // 뒤쪽 도로에 세워 둔 버스(배경). 경찰 레인(PoliceDepth)보다 뒤라 손전등을 가리지 않고, 콜라이더도 없다.
+        // 뒤쪽 도로에 세워 둔 버스(배경). 경찰 레인(OfficerDepth)보다 뒤라 손전등을 가리지 않고, 콜라이더도 없다.
         const string BusPath = "Assets/_Game/모델/버스/버스.prefab";
         static void AddBus(Transform ground)
         {
             var bus = AssetDatabase.LoadAssetAtPath<GameObject>(BusPath);
             if (!bus) return;
             var t = ((GameObject)PrefabUtility.InstantiatePrefab(bus,ground)).transform;
-            t.localPosition = new Vector3(497,G,PoliceDepth + 4.3f) - new Vector3(515,G,24);
+            t.localPosition = new Vector3(497,G,OfficerDepth + 4.3f) - new Vector3(515,G,24);
             t.localRotation = Quaternion.Euler(0,90,0);
         }
 
