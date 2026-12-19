@@ -22,9 +22,14 @@ namespace LightEscape.Player
             motor.center + Vector3.up * ((fraction - .5f) * motor.height)) +
             LightEscape.Core.RailFrame.DepthOf(player ? player.RailDirection : Vector3.right) * backOffset;
 
-        public Vector3 Head => Point(head);
-        public Vector3 Chest => Point(chest);
-        public Vector3 Feet => Point(feet);
+        // 줄 아래 매달려 갈 때: 표본도 누운 몸을 따라 가로로 놓인다(머리 앞·가슴 가운데·발 뒤, 줄 바로 아래 높이).
+        bool Prone => player && player.State == PlayerState.Rope;
+        Vector3 Lying(float along) => transform.position + Vector3.up * .3f + player.RailDirection * along +
+            LightEscape.Core.RailFrame.DepthOf(player.RailDirection) * backOffset;
+
+        public Vector3 Head => Prone ? Lying(Mathf.Sign(Vector3.Dot(transform.forward,player.RailDirection)) * .75f) : Point(head);
+        public Vector3 Chest => Prone ? Lying(0) : Point(chest);
+        public Vector3 Feet => Prone ? Lying(-Mathf.Sign(Vector3.Dot(transform.forward,player.RailDirection)) * .75f) : Point(feet);
         // 몸 가장자리(진행 방향 앞뒤) 표본. 엄격한 빛이 "살짝 걸친" 몸을 잡아낼 때 쓴다.
         public Vector3 Edge(bool upper, float sign) => Point(upper ? head : chest) +
             (player ? player.RailDirection : Vector3.right) * (.21f * sign);

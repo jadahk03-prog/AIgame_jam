@@ -31,6 +31,14 @@ namespace LightEscape.Audio
         public Slot[] cues = Array.Empty<Slot>();
 
         [Header("계속 깔리는 소리 (상황에 따라 커졌다 작아짐)")]
+        [Tooltip("배경 음악, 항상")] public Loop music = new();
+        [Tooltip("숲 밖(감옥·도시·옥상)에서 걷는 동안 나는 딱딱한 바닥 발소리. 플레이어와 경찰·교도관·시민")] public Loop concreteSteps = new();
+        [Tooltip("거울 수레를 미는 동안")] public Loop mirrorPush = new();
+        [Tooltip("사다리·배관을 오르는 동안(플레이어)")] public Loop climb = new();
+        [Tooltip("보급선·순찰정이 움직이는 동안 모터 소리(배 있는 자리에서)")] public Loop boatMotor = new();
+        [Tooltip("플레이어 발소리 크기 배율(경찰 등보다 작게)")] [Range(0, 1)] public float playerSteps = .5f;
+        [Tooltip("도시 거리(항구~소방 사다리, 지상)에서만 들리는 사람들 웅성거림. 옥상·공장 위로 오르면 꺼진다")] public Loop cityCrowd = new();
+        [Tooltip("눈 더미에 파묻혀 있는 동안 추워 떠는 소리")] public Loop shiver = new();
         [Tooltip("배경 저음 드론, 항상")] public Loop ambience = new();
         [Tooltip("바람(WindGust)이 부는 동안")] public Loop wind = new();
         [Tooltip("감옥 탈옥 경보·도시 경찰 수색 중")] public Loop siren = new();
@@ -56,7 +64,7 @@ namespace LightEscape.Audio
             foreach (var cue in names)
             {
                 if (Find(cue) != null) continue;
-                bool global = cue is Cue.Caught or Cue.Respawn or Cue.Checkpoint or Cue.MirrorFlash;
+                bool global = cue is Cue.Caught or Cue.Respawn or Cue.Checkpoint or Cue.MirrorFlash or Cue.Bus or Cue.Gasp;
                 list.Add(new Slot { cue = cue, positional = !global });
                 changed = true;
             }

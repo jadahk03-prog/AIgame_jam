@@ -13,6 +13,8 @@ namespace LightEscape.Detection
         [SerializeField] bool footsteps;
         // 눈 덮인 숲(감옥 담장 밖 ~ 해변)에서는 걸음 소리와 파동을 남긴다.
         [SerializeField] Vector2 snowSteps = new(174,330);
+        // 눈 밟는 발소리(소리만, 파동 없음)는 감옥 마당(쪽문 밖)부터 해변까지. 그 밖은 콘크리트 발소리(FootstepLoop).
+        [SerializeField] Vector2 snowSound = new(30,330);
         PlayerController player;
         CharacterController motor;
         Vector3 last;
@@ -56,9 +58,10 @@ namespace LightEscape.Detection
             standingOn = surface;
             distance += moved;
             bool steps = footsteps || (p.x >= snowSteps.x && p.x <= snowSteps.y);
-            if (landed && steps)
+            bool snowy = p.x >= snowSound.x && p.x <= snowSound.y;
+            if (landed && (steps || snowy))
             {
-                NoiseSystem.Emit(p, landing * Mathf.Sqrt((peak - p.y) / 1.2f) * (low ? .5f : 1));
+                if (steps) NoiseSystem.Emit(p, landing * Mathf.Sqrt((peak - p.y) / 1.2f) * (low ? .5f : 1));
                 LightEscape.Audio.GameAudio.Play(LightEscape.Audio.Cue.Land, p);
             }
             if (stepped)
@@ -72,10 +75,10 @@ namespace LightEscape.Detection
                 }, p);
             }
             if (landed || stepped) distance = 0;
-            else if (distance >= stride && steps)
+            else if (distance >= stride && (steps || snowy))
             {
                 distance %= stride;
-                NoiseSystem.Emit(p, low ? quiet : walk);
+                if (steps) NoiseSystem.Emit(p, low ? quiet : walk);
                 // 발자국이 안 남는 바닥(바위·제설된 길)은 딱딱한 발소리
                 bool hard = Physics.CheckSphere(p + Vector3.up * .06f, .1f, 1 << LightEscape.Core.GameLayers.NoFootprint, QueryTriggerInteraction.Collide);
                 LightEscape.Audio.GameAudio.Play(hard ? LightEscape.Audio.Cue.StepHard : LightEscape.Audio.Cue.StepSnow, p);

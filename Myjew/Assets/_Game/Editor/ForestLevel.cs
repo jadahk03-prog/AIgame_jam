@@ -92,6 +92,7 @@ namespace LightEscape.Editor
             // 해변은 x 330에서 끝나고 바다 구간의 부두로 이어진다 (단계 6).
             Box("Beach",new(323,-4.5f,0),new(14,1,40),VisualId.SnowFloor);
             Decoration("Shoreline",VisualId.Coast,new(320,-4,0));
+            CoastDeadTrees();
 
             Physics.SyncTransforms();
             foreach (var handler in Object.FindObjectsByType<DogHandler>(FindObjectsSortMode.None))
@@ -104,6 +105,32 @@ namespace LightEscape.Editor
                     (height > 0 && hit.collider.gameObject.layer != GameLayers.NoFootprint))
                     throw new System.InvalidOperationException($"Forest ground check failed at {x}");
             }
+        }
+
+        // 숲이 끝난 해안 비탈(288~316)과 해변의 죽은 나무: 보기만 하는 배경(Background, 충돌체 없음).
+        // 세 줄로 가까울수록 크고 듬성듬성, 멀수록 작고 촘촘하게. 해변 끝(바다 쪽 섬·등대 배경)은 비워 둔다.
+        static void CoastDeadTrees()
+        {
+            var root = new GameObject("Coast Dead Trees");
+            root.layer = GameLayers.Background;
+            float Ground(float x) => -4 * Mathf.InverseLerp(288,316,x);
+            var rows = new (float depth, float height, float[] xs)[]
+            {
+                (6,10,new[] {293.5f,305,314.5f}),
+                (12,8.5f,new[] {290.5f,298,309.5f,319}),
+                (19,7,new[] {292,296.5f,302,307,312,317.5f,322}),
+            };
+            int variant = 0;
+            foreach (var (depth,height,xs) in rows)
+                foreach (float x in xs)
+                {
+                    float z = depth + (variant * 7 % 5 - 2) * .5f;
+                    float h = height + (variant * 5 % 4) * .5f;
+                    var tree = DeadTree(root.transform,variant,new(x,Ground(x) - .2f,z),h,variant * 97 % 360,false);
+                    if (tree) foreach (var part in tree.GetComponentsInChildren<Transform>()) part.gameObject.layer = GameLayers.Background;
+                    variant++;
+                }
+            SavePrefab(root,Vector3.zero);
         }
     }
 }

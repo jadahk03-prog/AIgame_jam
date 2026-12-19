@@ -17,14 +17,19 @@ namespace LightEscape.Audio
         const int Voices = 12;
         [SerializeField] AudioCatalog catalog;
         [SerializeField] float fadeSpeed = 2.5f, helicopterRange = 30;
+        [SerializeField] Vector2 cityStreet = new(458, 524);
+        [SerializeField] float streetCeiling = -1.5f;
+        [SerializeField] Vector2 rooftops = new(522, 619);
 
         readonly List<AudioSource> voices = new();
         int nextVoice;
-        AudioSource ambience, wind, siren, lightTone, heartbeat, helicopter, underwater;
+        AudioSource music, crowd, shiver, ambience, wind, siren, lightTone, heartbeat, helicopter, underwater;
 
         PlayerController player;
         ExposureMeter exposure;
         PlayerState lastState;
+        LightEscape.Gimmicks.BreathMeter breath;
+        bool outOfBreath;
         readonly Dictionary<PatrolDog, PatrolDog.Mode> dogs = new();
         readonly Dictionary<PoliceSearcher, bool> police = new();
         Helicopter[] helicopters = System.Array.Empty<Helicopter>();
@@ -49,6 +54,9 @@ namespace LightEscape.Audio
                 source.maxDistance = 55;
                 voices.Add(source);
             }
+            music = MakeLoop("Music");
+            crowd = MakeLoop("City Crowd");
+            shiver = MakeLoop("Shiver");
             ambience = MakeLoop("Ambience");
             wind = MakeLoop("Wind");
             siren = MakeLoop("Siren");
@@ -73,10 +81,35 @@ namespace LightEscape.Audio
         {
             player = FindFirstObjectByType<PlayerController>();
             exposure = FindFirstObjectByType<ExposureMeter>();
+            breath = FindFirstObjectByType<LightEscape.Gimmicks.BreathMeter>();
             if (player) lastState = player.State;
             foreach (var dog in FindObjectsByType<PatrolDog>(FindObjectsSortMode.None)) dogs[dog] = dog.State;
             foreach (var officer in FindObjectsByType<PoliceSearcher>(FindObjectsSortMode.None)) police[officer] = officer.Alarmed;
             helicopters = FindObjectsByType<Helicopter>(FindObjectsSortMode.None);
+            AttachFootsteps();
+        }
+
+        // 걷는 사람마다 딱딱한 바닥 발소리(숲 밖에서만). 플레이어는 작게.
+        void AttachFootsteps()
+        {
+            if (!catalog) return;
+            var clip = catalog.concreteSteps.clip;
+            float v = catalog.concreteSteps.volume;
+            FootstepLoop.Attach(player, clip, v * catalog.playerSteps, true);
+            foreach (var who in FindObjectsByType<GuardPatrol>(FindObjectsSortMode.None)) FootstepLoop.Attach(who, clip, v, false);
+            foreach (var who in FindObjectsByType<PoliceSearcher>(FindObjectsSortMode.None)) FootstepLoop.Attach(who, clip, v, false);
+            foreach (var who in FindObjectsByType<CitizenWalker>(FindObjectsSortMode.None)) FootstepLoop.Attach(who, clip, v * .7f, false);
+            foreach (var who in FindObjectsByType<RoofWatcher>(FindObjectsSortMode.None)) FootstepLoop.Attach(who, clip, v, false);
+            FootstepLoop.Attach(player, catalog.climb.clip, catalog.climb.volume, true, FootstepLoop.Kind.Climb);
+            FootstepLoop.Attach(player, catalog.climb.clip, catalog.climb.volume, true, FootstepLoop.Kind.LadderDown);
+            foreach (var box in FindObjectsByType<LightEscape.Gimmicks.MirrorStand>(FindObjectsSortMode.None))
+                FootstepLoop.Attach(box, catalog.mirrorPush.clip, catalog.mirrorPush.volume, true, FootstepLoop.Kind.Push);
+            foreach (var boat in FindObjectsByType<LightEscape.Gimmicks.MovingBoat>(FindObjectsSortMode.None))
+                FootstepLoop.Attach(boat, catalog.boatMotor.clip, catalog.boatMotor.volume, false, FootstepLoop.Kind.Push, 45);
+            foreach (var boat in FindObjectsByType<PatrolBoat>(FindObjectsSortMode.None))
+                FootstepLoop.Attach(boat, catalog.boatMotor.clip, catalog.boatMotor.volume, false, FootstepLoop.Kind.Push, 50);
+            foreach (var squad in FindObjectsByType<EscapeSquad>(FindObjectsSortMode.None))
+                foreach (var guard in squad.Guards) FootstepLoop.Attach(guard, clip, v, false);
         }
 
         void OnEnable()
@@ -109,7 +142,7 @@ namespace LightEscape.Audio
             voice.transform.position = at;
             voice.spatialBlend = slot.positional ? 1 : 0;
             voice.pitch = 1 + Random.Range(-slot.pitchJitter, slot.pitchJitter);
-            voice.volume = slot.volume;
+            voice.volume = slot.volume * (cue is Cue.StepSnow or Cue.StepHard or Cue.Land ? catalog.playerSteps * 1.6f : 1);
             voice.clip = clip;
             voice.Play();
         }
@@ -155,6 +188,8 @@ namespace LightEscape.Audio
                 var at = dog.transform.position;
                 if (now == PatrolDog.Mode.Alert) Play(Cue.DogGrowl, at);
                 else if (now == PatrolDog.Mode.Investigate && before != PatrolDog.Mode.Search) Play(Cue.DogBark, at);
+                // 던진 고기를 보고 달려갈 때 짖는다.
+                else if (now == PatrolDog.Mode.Lured) Play(Cue.DogBark, at);
                 else if (now == PatrolDog.Mode.Eating) Play(Cue.DogEat, at);
             }
             foreach (var officer in new List<PoliceSearcher>(police.Keys))
@@ -178,6 +213,18 @@ namespace LightEscape.Audio
                 if (heli && heli.isActiveAndEnabled)
                     chopper = Mathf.Max(chopper, 1 - Vector3.Distance(heli.transform.position, player.transform.position) / helicopterRange);
 
+            Blend(music, catalog.music, 1);
+            // 도시 지상(항구 부두 ~ 옥상 소방 사다리 앞)에서만. 옥상(공장 위)으로 오르면 줄어든다.
+            var at = player.transform.position;
+            // 옥상·공장 위를 걷는 동안은 헬기가 늘 머리 위에서 돈다(가까우면 더 크게).
+            if (at.x > rooftops.x && at.x < rooftops.y && at.y > streetCeiling + 3) chopper = Mathf.Max(chopper, .85f);
+            bool street = at.x > cityStreet.x && at.x < cityStreet.y && at.y < streetCeiling;
+            Blend(crowd, catalog.cityCrowd, street ? 1 : 0);
+            Blend(shiver, catalog.shiver, player.State == PlayerState.Buried ? 1 : 0);
+            // 숨이 다 떨어지는 순간 숨을 헐떡인다.
+            bool gasping = breath && breath.Empty;
+            if (gasping && !outOfBreath) Play(Cue.Gasp, player.transform.position);
+            outOfBreath = gasping;
             Blend(ambience, catalog.ambience, 1);
             Blend(wind, catalog.wind, NoiseSystem.WindScale < 1 ? 1 : 0);
             Blend(siren, catalog.siren, searching ? 1 : 0);
@@ -189,6 +236,7 @@ namespace LightEscape.Audio
 
         void Blend(AudioSource source, AudioCatalog.Loop loop, float amount)
         {
+            if (!source) return;
             if (loop == null || !loop.clip)
             {
                 if (source.isPlaying) source.Stop();

@@ -87,23 +87,23 @@ namespace LightEscape.Editor
 
                 case VisualId.Rope:
                 {
-                    // 두 옥상 끝 기둥 사이의 굵은 줄(가운데가 살짝 처진다)
-                    float half = w * .5f - .4f;
-                    foreach (float x in new[] {-half - .2f,half + .2f})
-                        Block("Wall",new(x,.55f,0),new(.1f,1.1f,.1f));
+                    // 각 옥상 끝에 박힌 흰 말뚝 두 개와, 그 사이에 묶인 검은 굵은 줄(가운데가 살짝 처진다, 어두운 배경에서도 선으로 보이게)
+                    // 줄에는 잡기 범위(트리거)만 있으니 그 너비(틈 + .8)로 건물 끝을 잰다.
+                    var reach = slot.GetComponent<BoxCollider>();
+                    float half = (reach ? reach.size.x : w) * .5f - .4f, stake = half + .55f;
+                    foreach (float x in new[] {-stake,stake})
+                    {
+                        Block("Snow",new(x,(RopeHeight + .35f) * .5f,0),new(.24f,RopeHeight + .35f,.24f));
+                        Round(PrimitiveType.Sphere,"Night",new(x,RopeHeight + .03f,0),new(.2f,.16f,.2f),false); // 줄 매듭
+                    }
                     for (int i = 0; i < 2; i++)
                     {
-                        float a = i == 0 ? -half - .2f : 0, b = i == 0 ? 0 : half + .2f;
-                        float ya = i == 0 ? .98f : .92f, yb = i == 0 ? .92f : .98f;
-                        var piece = Round(PrimitiveType.Cylinder,"Trunk",new((a + b) * .5f,(ya + yb) * .5f,0),
-                            new(.05f,(b - a) * .5f,.05f),false);
+                        float a = i == 0 ? -stake : 0, b = i == 0 ? 0 : stake;
+                        float ya = i == 0 ? RopeHeight + .03f : RopeHeight - .05f, yb = i == 0 ? RopeHeight - .05f : RopeHeight + .03f;
+                        var piece = Round(PrimitiveType.Cylinder,"Night",new((a + b) * .5f,(ya + yb) * .5f,0),
+                            new(.13f,(b - a) * .5f,.13f),false);
                         piece.localRotation = Quaternion.Euler(0,0,90 + Mathf.Atan2(yb - ya,b - a) * Mathf.Rad2Deg);
                     }
-                    // 뒤쪽(엄폐물 레인) 빨랫줄과 기둥: 빨래는 따로 걸린다.
-                    foreach (float x in new[] {-half - .2f,half + .2f})
-                        Block("Wall",new(x,1.18f,1.2f),new(.1f,2.36f,.1f));
-                    Round(PrimitiveType.Cylinder,"Trunk",new(0,2.28f,1.2f),new(.025f,half + .2f,.025f),false)
-                        .localRotation = Quaternion.Euler(0,0,90);
                     return true;
                 }
 

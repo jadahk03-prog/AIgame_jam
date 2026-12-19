@@ -210,6 +210,23 @@ namespace LightEscape.Editor
             SavePrefab(car,new(505,G,8.6f));
             // 쓰레기통~주차된 차 사이(s 14~28)를 왕복한다.
             Officer("Street Officer",s,28,14);
+
+            // 뒤쪽 길에 서 있거나 지나가다 멈춘 행인들: 보기만 하는 배경(시선·소리·판정 없음, 충돌체 없음).
+            // 순찰차(s ≈ 14.6, 깊이 6.5~10.7)와 경찰 순찰선(깊이 14)은 피한다.
+            var bystanders = new (float s, float depth, float yaw)[]
+            {
+                (2.6f,9,150), (3.5f,9.7f,-115), (8.4f,12,95), (11.6f,7.2f,205),
+                (17.6f,10.2f,170), (18.4f,11,-35), (22.8f,11.6f,60), (26.6f,8.4f,250),
+            };
+            for (int i = 0; i < bystanders.Length; i++)
+            {
+                var (bs,depth,yaw) = bystanders[i];
+                var person = new GameObject("Street Bystander " + i);
+                person.layer = GameLayers.Background;
+                AttachVisual(person,i % 3 == 1 ? VisualId.PhoneCitizen : VisualId.Citizen);
+                person.transform.rotation = Quaternion.Euler(0,yaw,0);
+                SavePrefab(person,s.Point(bs,depth));
+            }
         }
 
         static void RegisterSceneInBuild()

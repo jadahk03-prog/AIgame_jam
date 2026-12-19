@@ -170,6 +170,27 @@ namespace LightEscape.Editor
             var edge = new GameObject("Quay Edge");
             edge.AddComponent<BoxCollider>().size = new Vector3(.4f,4,4);
             SavePrefab(edge,new(QuayStart - .2f,-2,0));
+
+            // 부두 모서리 앞(카메라 쪽)의 돌 계류대 + 화물 상자 더미: 배에서 부두로 기어오르는 동작을 가린다.
+            // 보기만 하는 배경(Background, 충돌체·그림자 없음)이라 이동·빛 판정에는 영향이 없다.
+            var screen = new GameObject("Quay Corner Crates");
+            screen.layer = GameLayers.Background;
+            void Piece(string mat, Vector3 at, Vector3 size, float yaw = 0)
+            {
+                var part = Shape(screen.transform,PrimitiveType.Cube,mat,at,size);
+                part.localRotation = Quaternion.Euler(0,yaw,0);
+                part.gameObject.layer = GameLayers.Background;
+                part.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            Piece("Wall",new(0,-1.1f,0),new(3.8f,2.2f,1.3f));                  // 물 위로 솟은 돌 계류대
+            Piece("Snow",new(0,.02f,0),new(3.9f,.05f,1.35f));
+            Piece("Trunk",new(-.35f,.78f,0),new(2.5f,1.55f,1.15f),3);            // 큰 상자
+            Piece("Snow",new(-.35f,1.57f,0),new(2.45f,.05f,1.1f),3);
+            Piece("Trunk",new(-.55f,2.15f,.05f),new(1.8f,1.2f,1.05f),-5);        // 위 상자
+            Piece("Snow",new(-.55f,2.77f,.05f),new(1.75f,.05f,1f),-5);
+            Piece("Wall",new(1.35f,.55f,-.05f),new(1.15f,1.1f,1.1f),8);          // 옆 작은 상자
+            Piece("Snow",new(1.35f,1.12f,-.05f),new(1.1f,.05f,1.05f),8);
+            SavePrefab(screen,new(QuayStart - .2f,-4,-1.35f));
             // 부두 끝은 막지 않고 도시(단계 7)로 이어진다.
         }
 

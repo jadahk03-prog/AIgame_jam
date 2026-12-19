@@ -63,6 +63,7 @@ namespace LightEscape.Gimmicks
             hanging = true;
 
             // 3) 잠깐 시동(차체가 떨림) 후 출발, 점점 빨라진다. 달리는 중에 암전.
+            LightEscape.Audio.GameAudio.Play(LightEscape.Audio.Cue.Bus,bus.position);
             var rest = bus.position;
             for (float k = 0; k < idle; k += Time.deltaTime)
             {

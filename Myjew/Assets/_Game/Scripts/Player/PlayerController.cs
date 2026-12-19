@@ -149,6 +149,12 @@ namespace LightEscape.Player
                 climbT = Mathf.MoveTowards(climbT, 1, dt / climbSeconds);
                 float s = Mathf.SmoothStep(0, 1, climbT);
                 transform.position = Vector3.Lerp(climbFrom, climbTo, s) + Vector3.up * (Mathf.Sin(s * Mathf.PI) * 1.1f);
+                // 부두로 오를 때: 앞부분은 선체를 짚고 기어오르는 동작(손발 번갈아),
+                // 뒷부분은 몸을 낮춘 채 부두 위로 올라서며 진행 방향으로 돈다(매달린 자세로 미끄러지지 않게).
+                bool onDock = climbT >= .6f;
+                State = onDock ? PlayerState.Crouch : PlayerState.Climb;
+                if (onDock)
+                    transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(RailDirection), 12 * dt);
                 if (climbT < 1) return;
                 boat = null;
                 climbing = false;
@@ -272,7 +278,9 @@ namespace LightEscape.Player
         void UpdateRope(float x)
         {
             ropeX += x * rope.HandSpeed * Time.deltaTime;
-            transform.position = new Vector3(ropeX, rope.BodyY + Mathf.Abs(Mathf.Sin(ropeX * 2.4f)) * .06f, transform.position.z);
+            // 줄을 잡으면 몸이 줄 아래까지 부드럽게 끌려 올라간다(높은 줄이라 순간이동처럼 보이지 않게).
+            float hangY = Mathf.MoveTowards(transform.position.y, rope.BodyY + Mathf.Abs(Mathf.Sin(ropeX * 2.4f)) * .06f, 6 * Time.deltaTime);
+            transform.position = new Vector3(ropeX, hangY, transform.position.z);
             if (Mathf.Abs(x) > .01f) transform.rotation = Quaternion.LookRotation(Vector3.right * Mathf.Sign(x));
             if (ropeX >= rope.EndX)
             {

@@ -13,6 +13,7 @@ namespace LightEscape.Audio
         FenceSnip, FenceOpen, MeatPickup, MeatThrow,
         Dive, Surface, BuryIn, BuryOut, Grab, Hide,
         MirrorFlash, PoliceAlert,
+        Bus, Gasp,
     }
 
     public static class GameAudio

@@ -61,11 +61,11 @@ namespace LightEscape.Player
             visual.localRotation = state == PlayerState.Hide ?
                 Quaternion.Inverse(transform.rotation) * Quaternion.LookRotation(
                     -LightEscape.Core.RailFrame.DepthOf(player.RailDirection)) * Quaternion.Euler(-10,0,0) : Quaternion.identity;
-            // 줄 위: 진행 방향으로 엎드려 기어가는 자세(몸 가운데가 줄 바로 위)
+            // 줄 아래: 등이 바닥을 향하게 누워 매달린 자세. 머리는 진행 방향, 손(들어 올린 팔)은 앞쪽 줄을 잡는다.
             if (state == PlayerState.Rope)
             {
-                visual.localPosition = new Vector3(0, .68f, -.85f);
-                visual.localRotation = Quaternion.Euler(88, 0, 0);
+                visual.localPosition = new Vector3(0, .15f, -.9f);
+                visual.localRotation = Quaternion.LookRotation(Vector3.up, Vector3.forward);
             }
             if (!animator || !Has("IsCrouching", AnimatorControllerParameterType.Bool))
                 visual.localScale = low ? new Vector3(1, .5f, 1) : Vector3.one;

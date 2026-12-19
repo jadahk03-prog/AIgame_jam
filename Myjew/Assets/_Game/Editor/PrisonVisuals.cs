@@ -126,6 +126,9 @@ namespace LightEscape.Editor
                         Block("Trunk",x,1.4f,9.56f,4.65f,.15f,.2f);
                         Block("Flake",x,5.5f,9.2f,1.35f,.08f,.32f);
                     }
+                    // 감방동 왼쪽 끝을 막는 두꺼운 벽(그 너머 빈 눈밭이 보이지 않게)
+                    Block("Wall",-6,4.5f,4,4,9,30);
+                    Block("Snow",-6,9.08f,4,4.2f,.16f,30.2f);
                     Block("Wall",57,3,2,2,6,3);
                     Block("Hair",57,1.6f,.46f,1.65f,3.2f,.09f);
                     Block("Trunk",57,4.7f,0,2.3f,3.1f,4);

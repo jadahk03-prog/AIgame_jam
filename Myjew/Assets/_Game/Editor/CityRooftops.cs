@@ -16,6 +16,8 @@ namespace LightEscape.Editor
         const float RoofAStart = 524, RoofAEnd = 550;        // 건물 A (사다리는 왼쪽 벽)
         const float RoofBStart = 559, RoofBEnd = 578;        // 건물 B (오른쪽 끝에서 계단)
         const float FireLadderX = 523.35f;
+        const float RopeHeight = .9f;                        // 옥상 사이 줄 높이: 낮게 걸어 주인공이 거의 올라가지 않고 바로 매달린다.
+        const float RopeLaundryZ = .45f;                     // 빨래는 같은 줄에서 주인공 바로 뒤로 늘어진다(뒤쪽 빛을 가림)
         const float TeamRoofStart = 581;                     // 팀원 옥상 건물 1의 왼쪽 끝(옥상 B와 널빤지로 잇는다)
         static readonly float[] LaundryA = { 529.5f, 536, 542.5f, 548 };
         static readonly float[] LaundryB = { 563.5f, 570, 575.4f };
@@ -60,16 +62,17 @@ namespace LightEscape.Editor
             float gap = RoofBStart - RoofAEnd;
             reach.center = new Vector3(0,1,0);
             reach.size = new Vector3(gap + .8f,2,1);
-            line.AddComponent<Rope>().Configure(RoofAEnd,RoofBStart,RoofTop + .95f,RoofTop);
+            // 줄 높이: 잘 보이는 높이. 매달린 몸(줄 바로 아래)은 뒤쪽 빨래 가운데쯤에 와서 가려진다.
+            line.AddComponent<Rope>().Configure(RoofAEnd,RoofBStart,RoofTop + RopeHeight,RoofTop);
             AttachVisual(line,VisualId.Rope);
             SavePrefab(line,new((RoofAEnd + RoofBStart) * .5f,RoofTop,0));
             CityHint("Rope Hint",new(RoofAEnd - 1.5f,RoofTop,0),Vector2.right);
-            // 줄 뒤쪽(엄폐물 레인) 빨랫줄: 군데군데 걸린 빨래가 줄 위를 기어가는 주인공을 헬기 빛에서 가려 준다.
+            // 같은 줄에 군데군데 걸린 빨래(주인공 바로 뒤): 줄에 매달린 주인공을 헬기 빛에서 가려 준다. 빨래 사이 빈틈은 보인다.
             foreach (var (x,width) in RopeLaundry)
             {
-                var sheet = Solid("Rope Laundry " + Mathf.RoundToInt(x * 10),new(width,1.75f,.3f));
+                var sheet = Solid("Rope Laundry " + Mathf.RoundToInt(x * 10),new(width,2,.3f));
                 AttachVisual(sheet,VisualId.Laundry);
-                SavePrefab(sheet,new(x,RoofTop + .5f,1.2f));
+                SavePrefab(sheet,new(x,RoofTop + RopeHeight - 2,RopeLaundryZ));
             }
 
             BuildHelicopters();
@@ -188,6 +191,8 @@ namespace LightEscape.Editor
             };
             for (float x = from; x <= to + .01f; x += 6)
             {
+                // 옥상 A·B 사이(줄 구간) 뒤로는 기둥을 세우지 않는다(줄과 겹쳐 보이는 세로 기둥 두 개 제거).
+                if (x > RoofAEnd - 1 && x < RoofBStart + 1) continue;
                 parts.Add(Shape(walk.transform,PrimitiveType.Cube,"Raft",new(x - mid,.5f,-.85f),new(.08f,1.1f,.08f)));
                 parts.Add(Shape(walk.transform,PrimitiveType.Cube,"Wall",new(x - mid,-(WatchDeck - G) * .5f,0),
                     new(.4f,WatchDeck - G,.4f)));
@@ -245,6 +250,9 @@ namespace LightEscape.Editor
                 shadow(watch,lane,1.566f,false,"standing at laundry (roof watcher)");
                 shadow(watch,new Vector3(x - 3.2f,RoofTop,.19f),.783f,false,"open roof (roof watcher)");
             }
+            // 줄 아래 매달린 몸(줄 높이 - .15): 뒤쪽 빨래가 헬기 빛을 가린다.
+            foreach (var (x,_) in RopeLaundry)
+                shadow(new Vector3(x,RoofTop + 9 - 1.1f,26),new Vector3(x,RoofTop + RopeHeight - .15f,.19f),0,true,"hanging under rope behind laundry");
             // 옥상 바닥과 계단 아래 거리
             foreach (var (x,y) in new[] {(RoofAStart + 2f,RoofTop),(RoofAEnd - .5f,RoofTop),(RoofBStart + 1,RoofTop),
                          (RoofBEnd - .5f,RoofTop)})
