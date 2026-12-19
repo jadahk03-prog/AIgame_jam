@@ -19,6 +19,9 @@ namespace LightEscape.Player
         LineRenderer scarf;
         readonly Dictionary<string, AnimatorControllerParameterType> parameters = new();
         bool caught;
+        // 배에 매달렸을 때 물살 세기(0 = 배가 멈춤, 1 = 다 빨라짐)
+        const float FullCurrentSpeed = 5;
+        float current, boatDistance;
         public float Alert { get; set; }
 
         void Awake()
@@ -81,6 +84,8 @@ namespace LightEscape.Player
             SetBool("IsCrawling", state == PlayerState.Crawl);
             SetBool("IsHanging", state == PlayerState.Hang || state == PlayerState.Climb || state == PlayerState.Rope);
             SetBool("IsUnderwater", state == PlayerState.Underwater);
+            SetBool("IsOnBoat", state == PlayerState.Hang || state == PlayerState.Underwater);
+            UpdateCurrent();
             SetBool("IsGrounded", motor.isGrounded);
             if (Has("Alert", AnimatorControllerParameterType.Float)) animator.SetFloat("Alert", Alert);
             else SetBool("Alert", Alert > 0);
@@ -88,6 +93,22 @@ namespace LightEscape.Player
             if (dead && !caught && Has("Caught", AnimatorControllerParameterType.Trigger))
                 animator.SetTrigger("Caught");
             caught = dead;
+        }
+
+        // 배가 빨라질수록 허리와 다리가 물살에 더 쓸린다.
+        void UpdateCurrent()
+        {
+            if (!Has("Current", AnimatorControllerParameterType.Float)) return;
+            var boat = player.Boat;
+            float dt = Time.deltaTime;
+            float target = 0;
+            if (boat && dt > 0) target = Mathf.Clamp01((boat.Distance - boatDistance) / dt / FullCurrentSpeed);
+            boatDistance = boat ? boat.Distance : 0;
+            current = Mathf.MoveTowards(current, target, dt * 1.2f);
+            animator.SetFloat("Current", current);
+            // 잠수한 깊이만큼 자세를 섞어, 내려가고 올라올 때 몸이 튀지 않게 한다.
+            if (boat && Has("Dive", AnimatorControllerParameterType.Float))
+                animator.SetFloat("Dive", Mathf.InverseLerp(boat.HangPoint(0, 0).y, boat.HangPoint(0, 1).y, transform.position.y));
         }
 
         void SimulateScarf(bool low)
