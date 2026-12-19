@@ -27,6 +27,7 @@ namespace LightEscape.Editor
             floor.center = new Vector3(0,-.5f,0);
             floor.size = new Vector3(50,1,80);
             AttachVisual(ground,VisualId.CityGround);
+            AddBus(ground.transform);
             SavePrefab(ground,new(515,G,24));
             Decoration("City Blocks",VisualId.Building,new(0,G,0));
             Decoration("Backdrop_City",VisualId.CityBackdrop,new(0,G,0));
@@ -42,6 +43,17 @@ namespace LightEscape.Editor
 
             RegisterSceneInBuild();
             ValidateCity();
+        }
+
+        // 뒤쪽 도로에 세워 둔 버스(배경). 경찰 레인(PoliceDepth)보다 뒤라 손전등을 가리지 않고, 콜라이더도 없다.
+        const string BusPath = "Assets/_Game/모델/버스/버스.prefab";
+        static void AddBus(Transform ground)
+        {
+            var bus = AssetDatabase.LoadAssetAtPath<GameObject>(BusPath);
+            if (!bus) return;
+            var t = ((GameObject)PrefabUtility.InstantiatePrefab(bus,ground)).transform;
+            t.localPosition = new Vector3(497,G,PoliceDepth + 4.3f) - new Vector3(515,G,24);
+            t.localRotation = Quaternion.Euler(0,90,0);
         }
 
         // ── 배치 도우미 (레일 좌표: s = 레일을 따라, 엄폐물 레인은 depth 1.2) ──
