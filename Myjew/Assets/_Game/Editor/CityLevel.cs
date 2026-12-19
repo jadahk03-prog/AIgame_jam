@@ -160,7 +160,9 @@ namespace LightEscape.Editor
             CityCover("Harbor Cargo A",s,-19.5f,2.4f,2.3f,VisualId.CargoCrate);
             CityCover("Harbor Cargo B",s,-11.4f,2,1,VisualId.CargoCrate);
             CityCover("Harbor Cargo C",s,-4.2f,2.6f,2.3f,VisualId.CargoCrate);
-            var flood = FarLamp("Harbor Floodlight",s,-7,20,22,14,9,10,34,9);
+            // 항구 빛은 허공이 아니라 뒤쪽 등대 꼭대기(등불 높이 11.2)에서 나온다. 빛 폭은 좁게.
+            Decoration("Harbor Lighthouse",VisualId.Lighthouse,s.Point(-7,34));
+            var flood = FarLamp("Harbor Floodlight",s,-7,20,13,14,9,4,34,11.2f);
             flood.SetFloor(G);
         }
 

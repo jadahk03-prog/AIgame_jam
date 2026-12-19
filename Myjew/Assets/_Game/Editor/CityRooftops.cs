@@ -16,7 +16,7 @@ namespace LightEscape.Editor
         const float RoofAStart = 524, RoofAEnd = 550;        // 건물 A (사다리는 왼쪽 벽)
         const float RoofBStart = 559, RoofBEnd = 578;        // 건물 B (오른쪽 끝에서 계단)
         const float FireLadderX = 523.35f;
-        const float StairEndX = 594, CityExitX = 596;
+        const float TeamRoofStart = 581;                     // 팀원 옥상 건물 1의 왼쪽 끝(옥상 B와 널빤지로 잇는다)
         static readonly float[] LaundryA = { 529.5f, 536, 542.5f, 548 };
         static readonly float[] LaundryB = { 563.5f, 570, 575.4f };
         // 건물 사이(줄 뒤) 빨래: (가운데 x, 폭). 사이사이 빈틈에서는 빛에 보인다.
@@ -75,32 +75,13 @@ namespace LightEscape.Editor
             BuildHelicopters();
             BuildRoofWatchers();
 
-            // 바깥 계단: 옥상 B 끝에서 거리로 내려간다(경사 판정 + 계단 모양).
-            float run = StairEndX - RoofBEnd, drop = RoofTop - G;
-            float angle = Mathf.Atan2(drop,run) * Mathf.Rad2Deg;
-            var stairs = new GameObject("Roof Stairs");
-            stairs.AddComponent<BoxCollider>().size = new Vector3(Mathf.Sqrt(run * run + drop * drop),.4f,3);
-            stairs.transform.rotation = Quaternion.Euler(0,0,-angle);
-            SavePrefab(stairs,new Vector3((RoofBEnd + StairEndX) * .5f,(RoofTop + G) * .5f,0) - stairs.transform.up * .2f);
-            Decoration("Stairway",VisualId.Stairway,new(RoofBEnd,RoofTop,0));
+            // 옥상 B 끝에서 팀원 옥상 건물(건물 1)로 건너는 널빤지. 그 뒤(옥탑방·위층·마지막 계단)는 PlaceTeamRooftops가 잇는다.
+            Plank("Plank Roof B",RoofBEnd - .3f,TeamRoofStart + .3f,RoofTop);
 
             CreateCheckpoint("City Save Ladder",new(FireLadderX - 2.2f,G + .03f,0));
             CreateCheckpoint("City Save Roof A",new(RoofAStart + 2.2f,RoofTop + .03f,0));
             CreateCheckpoint("City Save Roof B",new(RoofBStart + 1.6f,RoofTop + .03f,0));
 
-            // 계단 끝: 천천히 암전 후 처음부터
-            var exit = new GameObject("City Exit");
-            var trigger = exit.AddComponent<BoxCollider>();
-            trigger.isTrigger = true;
-            trigger.size = new Vector3(3,4,2);
-            trigger.center = Vector3.up * 2;
-            var body = exit.AddComponent<Rigidbody>();
-            body.isKinematic = true;
-            body.useGravity = false;
-            exit.AddComponent<CityExit>();
-            SavePrefab(exit,new(CityExitX,G,0));
-            var wall = Solid("City End Wall",new(1,8,4));
-            SavePrefab(wall,new(CityExitX + 3.2f,G,0));
         }
 
         static void RoofBuilding(string name, float from, float to)
@@ -266,7 +247,7 @@ namespace LightEscape.Editor
             }
             // 옥상 바닥과 계단 아래 거리
             foreach (var (x,y) in new[] {(RoofAStart + 2f,RoofTop),(RoofAEnd - .5f,RoofTop),(RoofBStart + 1,RoofTop),
-                         (RoofBEnd - .5f,RoofTop),(CityExitX,G)})
+                         (RoofBEnd - .5f,RoofTop)})
                 if (!Physics.Raycast(new Vector3(x,RoofTop + 3,0),Vector3.down,out var hit,20,Physics.DefaultRaycastLayers,
                         QueryTriggerInteraction.Ignore) || Mathf.Abs(hit.point.y - y) > .03f)
                     throw new System.InvalidOperationException($"Rooftop ground check failed at {x}");

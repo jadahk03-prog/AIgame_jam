@@ -9,6 +9,10 @@ namespace LightEscape.Detection
     public sealed class NoiseEmitter : MonoBehaviour
     {
         [SerializeField] float walk = 2, quiet = .8f, landing = 4, stride = .8f;
+        // 걸음·착지마다 나는 소리(발소리와 바닥 파동)는 끈다. 나뭇가지 같은 밟는 물건에서만 소리가 난다.
+        [SerializeField] bool footsteps;
+        // 눈 덮인 숲(감옥 담장 밖 ~ 해변)에서는 걸음 소리와 파동을 남긴다.
+        [SerializeField] Vector2 snowSteps = new(174,330);
         PlayerController player;
         CharacterController motor;
         Vector3 last;
@@ -51,7 +55,8 @@ namespace LightEscape.Detection
             bool stepped = surface && surface != standingOn;
             standingOn = surface;
             distance += moved;
-            if (landed)
+            bool steps = footsteps || (p.x >= snowSteps.x && p.x <= snowSteps.y);
+            if (landed && steps)
             {
                 NoiseSystem.Emit(p, landing * Mathf.Sqrt((peak - p.y) / 1.2f) * (low ? .5f : 1));
                 LightEscape.Audio.GameAudio.Play(LightEscape.Audio.Cue.Land, p);
@@ -67,7 +72,7 @@ namespace LightEscape.Detection
                 }, p);
             }
             if (landed || stepped) distance = 0;
-            else if (distance >= stride)
+            else if (distance >= stride && steps)
             {
                 distance %= stride;
                 NoiseSystem.Emit(p, low ? quiet : walk);

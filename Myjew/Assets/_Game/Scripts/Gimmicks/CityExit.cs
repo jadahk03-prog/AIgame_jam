@@ -27,6 +27,12 @@ namespace LightEscape.Gimmicks
         {
             // 입력과 감지를 멈춘다(잡힘 판정도 Dead 상태에서는 무시된다).
             player.SetDead(true);
+            return FadeAndRestart(fadeSeconds,holdSeconds);
+        }
+
+        // 천천히 검게 어두워진 뒤 처음(감방)부터 다시 시작한다. 버스 엔딩 컷신도 이걸 쓴다.
+        public static IEnumerator FadeAndRestart(float fadeSeconds, float holdSeconds)
+        {
             var fade = FindFirstObjectByType<ScreenFade>();
             if (fade) fade.SetColor(Color.black);
             for (float t = 0; t < fadeSeconds; t += Time.unscaledDeltaTime)

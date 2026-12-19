@@ -20,6 +20,15 @@ namespace LightEscape.Core
         [SerializeField] Color fogColor = Color.gray, sky, equator, ground;
         [SerializeField] float fogStart = 26, fogEnd = 95;
 
+        // 순간이동 구역(RooftopZone) 없이 옥상에서 바로 들어올 때: 실내에 있는 동안 숨길 옥상 내용
+        [SerializeField] GameObject hideWhileInside;
+        ForestAtmosphere atmosphere;
+        LightEscape.Gimmicks.WindGust wind;
+        Light moon;
+        FogMode oldMode;
+        UnityEngine.Rendering.AmbientMode oldAmbient;
+        float oldDensity;
+
         PlayerController player;
         CinemachineCamera rig;
         CinemachineFollow follow;
@@ -63,7 +72,10 @@ namespace LightEscape.Core
             rig = FindFirstObjectByType<CinemachineCamera>();
             roof = FindFirstObjectByType<RooftopZone>();
             view = Camera.main;
-            if (!player || !rig || !roof || !view) { enabled = false; return; }
+            if (!player || !rig || !view) { enabled = false; return; }
+            atmosphere = FindFirstObjectByType<ForestAtmosphere>();
+            wind = FindFirstObjectByType<LightEscape.Gimmicks.WindGust>();
+            moon = RenderSettings.sun;
             follow = rig.GetComponent<CinemachineFollow>();
 
             var canvas = new GameObject("어두워짐").AddComponent<Canvas>();
@@ -89,8 +101,9 @@ namespace LightEscape.Core
         void Update()
         {
             if (busy) return;
-            if (!inside && entrance.activeSelf != roof.Inside) entrance.SetActive(roof.Inside);
-            if (!roof.Inside) return;
+            bool onRoof = !roof || roof.Inside;
+            if (!inside && entrance.activeSelf != onRoof) entrance.SetActive(onRoof);
+            if (!onRoof) return;
             float x = player.transform.position.x;
             if (inside && x > endX) StartCoroutine(Finish());
             else if (inside ? x < leaveX : x > enterX) StartCoroutine(Switch());
@@ -112,7 +125,10 @@ namespace LightEscape.Core
             yield return Fade(0,1,fadeSeconds);
             if (inside) Leave();
             else Enter();
+            // 실내를 처음 켜는 순간의 멈칫거림·안개색 화면이 보이지 않게 검은 화면에서 잠깐 기다린 뒤 밝힌다.
             yield return null;
+            yield return null;
+            yield return new WaitForSecondsRealtime(.3f);
             yield return Fade(1,0,fadeSeconds * 2);
             busy = false;
         }
@@ -139,7 +155,9 @@ namespace LightEscape.Core
             oldGround = RenderSettings.ambientGroundColor;
             content.SetActive(true);
             entrance.SetActive(false);
-            roof.Content.SetActive(false);
+            if (roof) roof.Content.SetActive(false);
+            if (hideWhileInside) hideWhileInside.SetActive(false);
+            if (!roof) Outdoor(false);
             var lens = oldLens;
             lens.FieldOfView = fieldOfView;
             Look(cameraOffset,Quaternion.Euler(cameraAngle),lens,fogColor,fogStart,fogEnd,sky,equator,ground);
@@ -148,10 +166,39 @@ namespace LightEscape.Core
         void Leave()
         {
             inside = false;
-            roof.Content.SetActive(true);
+            if (roof) roof.Content.SetActive(true);
+            if (hideWhileInside) hideWhileInside.SetActive(true);
+            if (!roof) Outdoor(true);
             entrance.SetActive(true);
             content.SetActive(false);
             Look(oldOffset,oldAngle,oldLens,oldFog,oldStart,oldEnd,oldSky,oldEquator,oldGround);
+        }
+
+        // RooftopZone이 하던 실외 설정 전환(안개 방식·주변광·달·눈바람)을 직접 한다.
+        void Outdoor(bool on)
+        {
+            if (!on)
+            {
+                oldMode = RenderSettings.fogMode;
+                oldDensity = RenderSettings.fogDensity;
+                oldAmbient = RenderSettings.ambientMode;
+                RenderSettings.fogMode = FogMode.Linear;
+                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            }
+            else
+            {
+                RenderSettings.fogMode = oldMode;
+                RenderSettings.fogDensity = oldDensity;
+                RenderSettings.ambientMode = oldAmbient;
+            }
+            if (atmosphere) atmosphere.enabled = on;
+            if (moon) moon.enabled = on;
+            if (wind)
+            {
+                wind.enabled = on;
+                var snow = wind.GetComponent<ParticleSystem>();
+                if (snow) { if (on) snow.Play(); else snow.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear); }
+            }
         }
 
         void Look(Vector3 offset, Quaternion angle, LensSettings lens, Color fog, float near, float far, Color top, Color middle, Color bottom)
