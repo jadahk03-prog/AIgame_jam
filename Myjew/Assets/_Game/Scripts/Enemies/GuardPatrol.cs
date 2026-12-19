@@ -10,6 +10,7 @@ namespace LightEscape.Enemies
         [SerializeField] SearchLight flashlight;
         float start, waiting, heardUntil, heardX;
         int direction = -1;
+        public bool Listening => Time.time < heardUntil;
 
         public void Configure(SearchLight lamp) => flashlight = lamp;
         void Awake() => start = transform.position.x - distance;
@@ -26,7 +27,7 @@ namespace LightEscape.Enemies
         void Update()
         {
             var p = transform.position;
-            bool listening = Time.time < heardUntil;
+            bool listening = Listening;
             if (!listening)
             {
                 if (waiting > 0)

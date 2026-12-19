@@ -15,6 +15,8 @@ namespace LightEscape.Player
         [SerializeField] float standingHeight = 1.8f, crouchHeight = .9f;
 
         public PlayerState State { get; private set; }
+        // 이번 프레임에 상자를 실제로 밀고 있는지(미는 동작용)
+        public bool Pushing { get; private set; }
         public PickupItem Meat { get; private set; }
         public FenceExit Cutters { get; private set; }
         public float Frost => State == PlayerState.Buried ? Mathf.Clamp01(1 - (buriedUntil - Time.time) / burialDuration) : 0;
@@ -310,6 +312,7 @@ namespace LightEscape.Player
 
         void Update()
         {
+            Pushing = false;
             if (State == PlayerState.Dead || Time.deltaTime <= 0) return;
             LeaveChapterItems();
             if (boat)
@@ -456,6 +459,7 @@ namespace LightEscape.Player
             if (box)
                 step = box.Resolve(transform.position.x, step,
                     motor.isGrounded && State == PlayerState.Normal && vertical <= 0);
+            Pushing = box && box.Moving;
             var delta = RailDirection * step + Vector3.up * ((vertical + gravity * dt / 2) * dt);
             // 경사면(해안 비탈, 계단): 이동을 면을 따라 기울여, 내리막·오르막에서도 평지와 같은 빠르기로 걷는다.
             if (motor.isGrounded && vertical <= 0 && Mathf.Abs(step) > 0 &&
