@@ -9,6 +9,7 @@ namespace LightEscape.Gimmicks
     /// 가려는 쪽이 벽이면 뛰지 않으므로, 방향키와 ↑를 같이 누르고 있으면 꼭대기에서 저절로 넘어간다.
     /// 이 오브젝트의 위치가 매단 지점이다. PlayerController는 매달린 동안만 잠시 끈다.
     /// </summary>
+    [DefaultExecutionOrder(200)]
     public sealed class ClimbChain : MonoBehaviour
     {
         [SerializeField] float length = 8, climbSpeed = 2.2f, slideSpeed = 3.2f;
@@ -25,6 +26,7 @@ namespace LightEscape.Gimmicks
         Mode state;
         PlayerController player;
         CharacterController motor;
+        Animator body;
         InputAction move, jump, crouch;
         float distance, angle, spin, cooldown, vertical, direction, blend, hopSeconds;
         Vector3 from;
@@ -39,6 +41,16 @@ namespace LightEscape.Gimmicks
             move = map.FindAction("Move",true);
             jump = map.FindAction("Jump",true);
             crouch = map.FindAction("Crouch",true);
+            foreach (var candidate in player.GetComponentsInChildren<Animator>())
+                if (candidate.runtimeAnimatorController) body = candidate;
+        }
+
+        // PlayerVisual이 매 프레임 끄므로 그 뒤에 매달린 자세를 켠다. 손이 배관에 닿도록 몸은 조금 뒤로 뺀다.
+        void LateUpdate()
+        {
+            if (!body || state != Mode.Hold) return;
+            body.SetBool("IsHanging",true);
+            body.transform.parent.localPosition = Vector3.back * .2f;
         }
 
         void OnDisable()
