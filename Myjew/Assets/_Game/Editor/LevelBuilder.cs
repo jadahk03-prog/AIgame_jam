@@ -106,6 +106,9 @@ namespace LightEscape.Editor
                 BuildCity();
                 ForestGroundFit.Place();
                 RooftopPlacer.Place();
+                // 팀원의 타이틀·시작 영상 화면(장면을 새로 만들어도 다시 놓는다)
+                var start = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/시작화면/시작화면.prefab");
+                if (start) PrefabUtility.InstantiatePrefab(start, scene);
             }
             else BuildTestRoom(actions, night);
             if (!EditorSceneManager.SaveScene(scene, ScenePath))

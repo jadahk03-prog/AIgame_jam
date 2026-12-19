@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using LightEscape.Core;
+using LightEscape.Gimmicks;
 using UnityEngine;
 
 namespace LightEscape.Player
@@ -18,7 +19,11 @@ namespace LightEscape.Player
         readonly Vector3[] knots = new Vector3[Knots], previous = new Vector3[Knots];
         LineRenderer scarf;
         readonly Dictionary<string, AnimatorControllerParameterType> parameters = new();
-        bool caught;
+        bool caught, respawned;
+        PickupItem meat;
+        // 던지기는 달리는 다리 위에 상체만 덧입힌다. 끝나면 층의 세기를 0으로 돌려 다른 동작을 막지 않는다.
+        const float ThrowSeconds = .667f;
+        float throwing = 1;
         // 배에 매달렸을 때 물살 세기(0 = 배가 멈춤, 1 = 다 빨라짐)
         const float FullCurrentSpeed = 5;
         float current, boatDistance;
@@ -42,6 +47,34 @@ namespace LightEscape.Player
             }
         }
 
+        void OnEnable() => GameEvents.OnRespawn += Respawned;
+        void OnDisable() => GameEvents.OnRespawn -= Respawned;
+        void Respawned(PlayerController who) => respawned = true;
+
+        // 전용 동작 번호. 0이면 서기·달리기·앉기·매달리기처럼 원래 조건으로 고른다.
+        int Act(PlayerState state)
+        {
+            if (state == PlayerState.Dead) return respawned ? 0 : 5;
+            if (state == PlayerState.Hide) return 1;
+            if (player.Cutters && player.Cutters.IsCutting) return 4;
+            return player.Pushing ? 3 : 0;
+        }
+
+        void UpdateActs(PlayerState state)
+        {
+            if (state != PlayerState.Dead) respawned = false;
+            if (!Has("Act", AnimatorControllerParameterType.Int)) return;
+            animator.SetInteger("Act", Act(state));
+            if (player.Cutters) animator.SetFloat("Snip", player.Cutters.Snip);
+            if (meat && !player.Meat && meat.State == PickupItem.Status.Flying) throwing = 0;
+            meat = player.Meat;
+            int upper = animator.GetLayerIndex("상체");
+            if (upper < 0) return;
+            if (throwing == 0) animator.Play("던지기", upper, 0);
+            throwing = state == PlayerState.Dead ? 1 : Mathf.Min(1, throwing + Time.deltaTime / ThrowSeconds);
+            animator.SetLayerWeight(upper, Mathf.Clamp01(Mathf.Min(throwing / .12f, (1 - throwing) / .22f)));
+        }
+
         bool Has(string name, AnimatorControllerParameterType type) =>
             parameters.TryGetValue(name, out var actual) && actual == type;
 
@@ -60,7 +93,8 @@ namespace LightEscape.Player
                 state == PlayerState.Hide ? Vector3.forward * .075f : Vector3.zero;
             visual.localRotation = state == PlayerState.Hide ?
                 Quaternion.Inverse(transform.rotation) * Quaternion.LookRotation(
-                    -LightEscape.Core.RailFrame.DepthOf(player.RailDirection)) * Quaternion.Euler(-10,0,0) : Quaternion.identity;
+                    -LightEscape.Core.RailFrame.DepthOf(player.RailDirection)) *
+                    Quaternion.Euler(animator && Has("Act", AnimatorControllerParameterType.Int) ? 0 : -10,0,0) : Quaternion.identity;
             // 줄 아래: 등이 바닥을 향하게 누워 매달린 자세. 머리는 진행 방향, 손(들어 올린 팔)은 앞쪽 줄을 잡는다.
             if (state == PlayerState.Rope)
             {
@@ -75,6 +109,7 @@ namespace LightEscape.Player
                 if (scarf.enabled) SimulateScarf(low);
             }
             if (!animator) return;
+            UpdateActs(state);
 
             if (Has("Speed", AnimatorControllerParameterType.Float))
                 animator.SetFloat("Speed", Mathf.Abs(Vector3.Dot(motor.velocity, player.RailDirection)));

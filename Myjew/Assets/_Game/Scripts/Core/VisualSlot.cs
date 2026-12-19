@@ -83,9 +83,24 @@ namespace LightEscape.Core
                 foreach (var animator in model.GetComponentsInChildren<Animator>(true))
                     animator.applyRootMotion = false;
                 model.SetActive(true);
+                AttachMotion(visual);
             }
             foreach (var child in visual.GetComponentsInChildren<Transform>(true))
                 child.gameObject.layer = gameObject.layer;
+        }
+
+        // 움직이는 동작이 든 적 모델은 실제 속도에 맞춰 걷고 뛰게 한다.
+        void AttachMotion(Transform visual)
+        {
+            if (id != VisualId.Guard && id != VisualId.Dog && id != VisualId.Handler && id != VisualId.Police) return;
+            var animator = visual.GetComponentInChildren<Animator>(true);
+            if (!animator || !animator.runtimeAnimatorController) return;
+            if (!GetComponent<LightEscape.Enemies.EnemyMotion>()) gameObject.AddComponent<LightEscape.Enemies.EnemyMotion>();
+            if (id != VisualId.Dog) return;
+            // PatrolDog가 돌리는 머리 기준점. EnemyMotion이 이 방향을 모델의 목으로 옮긴다.
+            var head = new GameObject("DogHead").transform;
+            head.SetParent(visual,false);
+            head.localPosition = new Vector3(0,1,.58f);
         }
 #endif
     }

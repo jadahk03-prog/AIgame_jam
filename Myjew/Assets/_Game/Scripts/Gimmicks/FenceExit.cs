@@ -27,6 +27,7 @@ namespace LightEscape.Gimmicks
         public bool IsCutting { get; private set; }
         public bool Open { get; private set; }
         public float Progress => progress;
+        public float Snip => snip;   // 1: 방금 눌러 날을 오므림, 0: 벌림
         public bool InReach => holder && !Open &&
             Mathf.Abs(holder.transform.position.x - transform.position.x) <= reach;
 
@@ -103,8 +104,9 @@ namespace LightEscape.Gimmicks
             }
             if (progress < 1) progress = Mathf.Max(0,progress - decayPerSecond * Time.deltaTime);
             snip = Mathf.MoveTowards(snip,0,Time.deltaTime * 7);
-            var hand = holder.transform.position + new Vector3(.24f,.9f,-.33f);
+            var hand = holder.transform.position + new Vector3(.3f,1,-.22f);
             var contact = transform.position + new Vector3(-.12f,1.12f,-.38f);
+            contact.x = Mathf.Min(contact.x,hand.x + .34f);   // 철조망에서 떨어져 있어도 손에 들려 있게
             cutters.position = Vector3.Lerp(hand,contact,.75f + .25f * snip);
             // 누를 때마다 날을 오므린다.
             cutters.rotation = Quaternion.Euler(0,0,Mathf.Lerp(-55,-105,snip));
