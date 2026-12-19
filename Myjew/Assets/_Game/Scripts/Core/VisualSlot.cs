@@ -92,6 +92,12 @@ namespace LightEscape.Core
         // 움직이는 동작이 든 적 모델은 실제 속도에 맞춰 걷고 뛰게 한다.
         void AttachMotion(Transform visual)
         {
+            // 시민은 경찰 모델을 빌려 쓰지만 걷기만 한다(손전등·붙잡기 없음).
+            if (id == VisualId.Citizen || id == VisualId.PhoneCitizen)
+            {
+                if (!GetComponent<LightEscape.Gimmicks.ModelWalk>()) gameObject.AddComponent<LightEscape.Gimmicks.ModelWalk>();
+                return;
+            }
             if (id != VisualId.Guard && id != VisualId.Dog && id != VisualId.Handler && id != VisualId.Police) return;
             var animator = visual.GetComponentInChildren<Animator>(true);
             if (!animator || !animator.runtimeAnimatorController) return;

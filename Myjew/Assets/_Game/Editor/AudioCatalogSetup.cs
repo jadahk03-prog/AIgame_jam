@@ -18,10 +18,10 @@ namespace LightEscape.Editor
         {
             // 받은 파일들(파일 이름 그대로)
             ("cartoonjump",Cue.Caught,.8f), ("blizzardtransition",Cue.Respawn,.6f), ("reload",Cue.Checkpoint,.5f),
-            ("itempickup",Cue.MeatPickup,.7f), ("openingmetaldoor",Cue.FenceOpen,1f), ("throwingclothes",Cue.Hide,.5f),
+            ("itempickup",Cue.MeatPickup,.35f), ("openingmetaldoor",Cue.FenceOpen,1f), ("throwingclothes",Cue.Hide,.5f),
             ("watersplash",Cue.Surface,.7f),
             ("heavybreath",Cue.Gasp,.8f), ("breathing",Cue.Gasp,.8f),
-            ("footstepsinforest",Cue.Twig,.9f),
+            ("woodcrack",Cue.Twig,.9f),
             ("swordclash",Cue.FenceSnip,.8f), ("buseffect",Cue.Bus,.8f),
             ("snowfoot",Cue.StepSnow,.45f), ("footsnow",Cue.StepSnow,.45f),
             ("hardfoot",Cue.StepHard,.45f), ("land",Cue.Land,.6f),
@@ -143,6 +143,7 @@ namespace LightEscape.Editor
                 if (slot == null || !Replaceable(slot.clips) || Same(slot.clips,clips)) return;
                 slot.clips = clips;
                 slot.volume = volume;
+                slot.maxSeconds = 0;
                 if (cue is Cue.StepSnow or Cue.StepHard) slot.pitchJitter = .08f;
                 changed = true;
             }
@@ -150,6 +151,17 @@ namespace LightEscape.Editor
             {
                 pair.Value.Sort((a,b) => string.CompareOrdinal(a.name,b.name));
                 Set(pair.Key,pair.Value.ToArray(),volumes[pair.Key]);
+            }
+            // 개 먹는 소리: 2초만, 화면 전체에서 같은 크기.
+            var eat = catalog.Find(Cue.DogEat);
+            if (eat != null && eat.maxSeconds <= 0 && eat.clips != null && eat.clips.Length > 0) { eat.maxSeconds = 2; eat.positional = false; changed = true; }
+            // 나뭇가지: 숲 걷기 녹음은 앞부분만 짧게 쓴다.
+            var twig = catalog.Find(Cue.Twig);
+            if (twig != null && twig.maxSeconds <= 0 && twig.clips != null && twig.clips.Length > 0 && twig.clips[0] &&
+                twig.clips[0].name.ToLowerInvariant().Contains("forest"))
+            {
+                twig.maxSeconds = .45f;
+                changed = true;
             }
             // 경찰 경보는 사이렌 소리를 쓴다.
             if (siren) Set(Cue.PoliceAlert,new[] {siren},.7f);
@@ -165,7 +177,7 @@ namespace LightEscape.Editor
             Fill(catalog.climb,ladder,1f);
             Fill(catalog.boatMotor,boat,.6f);
             Fill(catalog.cityCrowd,crowd,.5f);
-            Fill(catalog.shiver,cold,.25f);
+            Fill(catalog.shiver,cold,.06f);
             Fill(catalog.mirrorPush,cart,1f);
             Fill(catalog.siren,siren,.65f);
             Fill(catalog.wind,wind,.5f);

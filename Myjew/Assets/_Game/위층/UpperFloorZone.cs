@@ -36,6 +36,8 @@ namespace LightEscape.Core
         Camera view;
         Image cover;
         bool inside, busy;
+        // 주인공이 건물(위층) 안에 있는지. 실내 발소리를 키우는 데 쓴다.
+        public bool Inside => inside;
 
         // 옥상 상태
         Vector3 oldOffset;

@@ -116,6 +116,8 @@ namespace LightEscape.Editor
                 copy.transform.position = crowd.position + Vector3.left * 62;
                 TrimCrowd(copy.transform,RoofAStart - 2,TeamRoofStart - 1);
                 TrimCrowd(crowd,TeamRoofStart - 8,TeamKeepMax + 8);
+                PoliceCrowd(copy.transform);
+                PoliceCrowd(crowd);
             }
             for (int i = content.childCount - 1; i >= 0; i--)
                 if (content.GetChild(i).name == "경찰차" && content.GetChild(i).position.x > TeamKeepMax + 8)
@@ -227,6 +229,9 @@ namespace LightEscape.Editor
                 p.localRotation = Quaternion.Euler(euler);
             }
             const float length = 11, height = 3, width = 2.5f;
+            // 팀원 버스 모델이 있으면 그걸 쓰고, 없으면 아래 도형 버스.
+            if (!ModelBus(bus))
+            {
             Part("Uniform",new(length * .5f,.45f + height * .5f,0),new(length,height,width));
             Part("Snow",new(length * .5f,.47f + height,0),new(length - .2f,.08f,width - .1f));
             Part("Night",new(length * .5f,.35f,0),new(length - .3f,.3f,width - .2f));
@@ -239,6 +244,7 @@ namespace LightEscape.Editor
                 Part("SirenRed",new(-.02f,1f,z),new(.04f,.3f,.25f));
                 foreach (float x in new[] {2.2f,length - 2.2f})
                     Part("Hair",new(x,.45f,z * 1.3f),new(.9f,.15f,.9f),PrimitiveType.Cylinder,new(90,0,0));
+            }
             }
             // 뒤쪽 사다리(주인공이 매달리는 곳, 카메라 쪽 모서리)
             foreach (float z in new[] {-1.25f,-.75f})
@@ -254,6 +260,38 @@ namespace LightEscape.Editor
             tail.intensity = 3;
             foreach (var r in bus.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = ShadowCastingMode.Off;
             return bus;
+        }
+
+        // 버스 모델(Assets/_Game/모델/버스/버스.prefab)을 도형 버스 자리에 맞춘다: 긴 쪽이 +x(앞), 뒤 범퍼가 원점, 바닥이 y 0.
+        // 앞뒤가 거꾸로 보이면 BusModelYaw를 90 ↔ -90으로 바꾼다.
+        const float BusModelYaw = 90;
+        static bool ModelBus(Transform bus)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/모델/버스/버스.prefab");
+            if (!prefab) return false;
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            model.name = "Bus Model";
+            var t = model.transform;
+            t.SetParent(bus,false);
+            Bounds Measure()
+            {
+                var renderers = model.GetComponentsInChildren<Renderer>();
+                var b = new Bounds(t.position,Vector3.zero);
+                for (int i = 0; i < renderers.Length; i++)
+                    if (i == 0) b = renderers[i].bounds; else b.Encapsulate(renderers[i].bounds);
+                b.center -= bus.position;
+                return b;
+            }
+            if (model.GetComponentsInChildren<Renderer>().Length == 0) { Object.DestroyImmediate(model); return false; }
+            var size = Measure().size;
+            if (size.z > size.x) t.localRotation = Quaternion.Euler(0,BusModelYaw,0) * t.localRotation;
+            size = Measure().size;
+            // 폭 2.6, 높이 3.5를 넘지 않게 같은 비율로 맞춘다.
+            t.localScale *= Mathf.Min(2.6f / Mathf.Max(.01f,size.z),3.5f / Mathf.Max(.01f,size.y));
+            var bounds = Measure();
+            t.localPosition += new Vector3(-bounds.min.x,-bounds.min.y,-bounds.center.z);
+            foreach (var c in model.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
+            return true;
         }
 
         // 걸어 다니는 사람들을 x 범위(월드) 안으로만: 밖의 사람은 지우고, 오가는 범위도 그 안으로 묶는다.
@@ -274,6 +312,31 @@ namespace LightEscape.Editor
             so.FindProperty("minX").floatValue = from - crowd.position.x;
             so.FindProperty("maxX").floatValue = to - crowd.position.x;
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // 군중 한 사람 한 사람을 경찰 모델 겉모습으로 바꾼다(도형 몸은 숨김). 경찰 기능은 없고 걷기 동작만 한다.
+        static void PoliceCrowd(Transform crowd)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/모델/경찰/경찰.prefab");
+            var walker = crowd.GetComponent<StreetCrowd>();
+            if (!prefab || !walker) return;
+            var people = new SerializedObject(walker).FindProperty("people");
+            for (int i = 0; i < people.arraySize; i++)
+            {
+                var item = people.GetArrayElementAtIndex(i);
+                var body = item.FindPropertyRelative("body").objectReferenceValue as Transform;
+                if (!body) continue;
+                float speed = item.FindPropertyRelative("speed").floatValue;
+                foreach (var r in body.GetComponentsInChildren<Renderer>()) r.enabled = false;
+                var model = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+                model.name = "Police Look";
+                model.transform.SetParent(body,false);
+                model.transform.localPosition = Vector3.zero;
+                if (speed != 0) model.transform.rotation = Quaternion.LookRotation(speed > 0 ? Vector3.right : Vector3.left);
+                foreach (var c in model.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+                foreach (var t in model.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = body.gameObject.layer;
+                if (!body.GetComponent<ModelWalk>()) body.gameObject.AddComponent<ModelWalk>();
+            }
         }
 
         static void DestroyChildren(Transform parent, string name)

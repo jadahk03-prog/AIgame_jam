@@ -26,7 +26,15 @@ namespace LightEscape.Audio
             foreach (var l in ladders) if (l && l.Holding) return true;
             return false;
         }
-        void OnDestroy() { chains = null; ladders = null; }
+        static LightEscape.Core.UpperFloorZone[] floors;
+        static bool Indoors(Vector3 p)
+        {
+            if (p.x < 30 && p.y < 2) return true;   // 감방동 실내(쪽문 전)
+            floors ??= FindObjectsByType<LightEscape.Core.UpperFloorZone>(FindObjectsSortMode.None);
+            foreach (var f in floors) if (f && f.Inside) return true;
+            return false;
+        }
+        void OnDestroy() { chains = null; ladders = null; floors = null; }
 
         // Walk: 걷는 발소리(숲·마당 눈밭 밖), Push: 밀리는 물건(거울 수레), Climb: 사다리·배관 오르기(플레이어)
         public enum Kind { Walk, Push, Climb, LadderDown }
@@ -84,6 +92,10 @@ namespace LightEscape.Audio
                 bool walking = state == PlayerState.Normal || state == PlayerState.Crouch;
                 var motor = player.GetComponent<CharacterController>();
                 if (!walking || !player.enabled || player.Boat || (motor && motor.enabled && !motor.isGrounded)) target = 0;
+                // 실내(감방동, 위층 건물 안)에서는 발소리가 울려 두 배로 크게.
+                // 실내(감방동, 위층 건물 안)와 옥상에서는 발소리를 더 크게.
+                if (Indoors(p)) target = Mathf.Min(1, target * 2.4f);
+                else if (p.x > 522 && p.x < 640 && p.y > 2) target = Mathf.Min(1, target * 2);
                 if (state == PlayerState.Crouch) target *= .5f;
                 source.pitch = state == PlayerState.Crouch ? .85f : 1;
             }

@@ -23,13 +23,15 @@ namespace LightEscape.Audio
 
         readonly List<AudioSource> voices = new();
         int nextVoice;
-        AudioSource music, crowd, shiver, ambience, wind, siren, lightTone, heartbeat, helicopter, underwater;
+        AudioSource music, crowd, shiver, gasp, ambience, wind, siren, lightTone, heartbeat, helicopter, underwater;
 
         PlayerController player;
         ExposureMeter exposure;
         PlayerState lastState;
         LightEscape.Gimmicks.BreathMeter breath;
-        bool outOfBreath;
+        float lastBreathless = -99;
+        float lastEat = -99;
+        readonly AudioCatalog.Loop gaspLoop = new();
         readonly Dictionary<PatrolDog, PatrolDog.Mode> dogs = new();
         readonly Dictionary<PoliceSearcher, bool> police = new();
         Helicopter[] helicopters = System.Array.Empty<Helicopter>();
@@ -57,6 +59,7 @@ namespace LightEscape.Audio
             music = MakeLoop("Music");
             crowd = MakeLoop("City Crowd");
             shiver = MakeLoop("Shiver");
+            gasp = MakeLoop("Gasp");
             ambience = MakeLoop("Ambience");
             wind = MakeLoop("Wind");
             siren = MakeLoop("Siren");
@@ -145,6 +148,22 @@ namespace LightEscape.Audio
             voice.volume = slot.volume * (cue is Cue.StepSnow or Cue.StepHard or Cue.Land ? catalog.playerSteps * 1.6f : 1);
             voice.clip = clip;
             voice.Play();
+            if (slot.maxSeconds > 0) StartCoroutine(Cut(voice, clip, slot.maxSeconds));
+        }
+
+        // 긴 녹음의 앞부분만: 정한 길이가 지나면 짧게 줄여 끊는다.
+        System.Collections.IEnumerator Cut(AudioSource voice, AudioClip clip, float seconds)
+        {
+            float fade = Mathf.Min(.08f, seconds * .3f);
+            yield return new WaitForSeconds(seconds - fade);
+            float start = voice.volume;
+            for (float t = 0; t < fade; t += Time.deltaTime)
+            {
+                if (voice.clip != clip || !voice.isPlaying) yield break;
+                voice.volume = start * (1 - t / fade);
+                yield return null;
+            }
+            if (voice.clip == clip) voice.Stop();
         }
 
         void Update()
@@ -190,7 +209,8 @@ namespace LightEscape.Audio
                 else if (now == PatrolDog.Mode.Investigate && before != PatrolDog.Mode.Search) Play(Cue.DogBark, at);
                 // 던진 고기를 보고 달려갈 때 짖는다.
                 else if (now == PatrolDog.Mode.Lured) Play(Cue.DogBark, at);
-                else if (now == PatrolDog.Mode.Eating) Play(Cue.DogEat, at);
+                // 고기를 먹기 시작하면 쩝쩝(2초). 여러 마리가 같이 먹어도 한 번만.
+                else if (now == PatrolDog.Mode.Eating && Time.time - lastEat > 1.5f) { lastEat = Time.time; Play(Cue.DogEat, at); }
             }
             foreach (var officer in new List<PoliceSearcher>(police.Keys))
             {
@@ -222,9 +242,14 @@ namespace LightEscape.Audio
             Blend(crowd, catalog.cityCrowd, street ? 1 : 0);
             Blend(shiver, catalog.shiver, player.State == PlayerState.Buried ? 1 : 0);
             // 숨이 다 떨어지는 순간 숨을 헐떡인다.
-            bool gasping = breath && breath.Empty;
-            if (gasping && !outOfBreath) Play(Cue.Gasp, player.transform.position);
-            outOfBreath = gasping;
+            // 숨 게이지가 빨갛게 되면(남은 숨 1/3 미만) 헐떡이기 시작해, 빨간 게 풀린 뒤 2초 더 헐떡인다.
+            if (breath && player.Boat && breath.Value / breath.Cells < .34f) lastBreathless = Time.time;
+            var gaspSlot = catalog.Find(Cue.Gasp);
+            var gaspClip = gaspSlot != null && gaspSlot.clips != null && gaspSlot.clips.Length > 0 ? gaspSlot.clips[0] : null;
+            gaspLoop.clip = gaspClip;
+            gaspLoop.volume = gaspSlot != null ? gaspSlot.volume : 0;
+            Blend(gasp, gaspLoop,
+                Time.time - lastBreathless < 2 ? 1 : 0);
             Blend(ambience, catalog.ambience, 1);
             Blend(wind, catalog.wind, NoiseSystem.WindScale < 1 ? 1 : 0);
             Blend(siren, catalog.siren, searching ? 1 : 0);

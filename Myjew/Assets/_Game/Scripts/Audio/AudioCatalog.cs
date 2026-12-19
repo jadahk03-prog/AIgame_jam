@@ -18,6 +18,8 @@ namespace LightEscape.Audio
             [Range(0, .3f)] public float pitchJitter = .05f;
             [Tooltip("켜면 소리 난 위치에서 들린다(멀면 작게). 끄면 화면 전체에서 같은 크기")]
             public bool positional = true;
+            [Tooltip("0보다 크면 파일 앞부분만 이 길이(초)만큼 틀고 끊는다(긴 녹음에서 한 번 소리만 쓸 때)")]
+            [Min(0)] public float maxSeconds;
         }
 
         [Serializable]
